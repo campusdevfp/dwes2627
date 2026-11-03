@@ -17,7 +17,7 @@
 
 | | |
 |---|---|
-| [**Examen práctico**](examen.md) | Tres enunciados del formato del examen, con la rúbrica |
+| [**Examen práctico**](examen.md) | **Dos enunciados** del formato del examen: uno de 2 tablas y otro de 3, con la rúbrica |
 | [**Chuleta**](chuleta.md) | Referencia en una página · **[PDF para el examen](../pdf/chuleta-ut5.pdf)** |
 
 !!! info "Cómo se usan los tres primeros temas"

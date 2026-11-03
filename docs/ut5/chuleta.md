@@ -149,7 +149,24 @@ private List<Funko> funkos = new ArrayList<>();
 
 ```
 
-**En la unidad y en el examen solo se usan estas dos.** `@OneToOne`, `@ManyToMany` y `@Embedded` están en el tema 3 de referencia.
+```java
+// DOS relaciones en la misma entidad: son dos @ManyToOne, no una N:M
+@ManyToOne(fetch = FetchType.LAZY, optional = false)
+@JoinColumn(name = "categoria_id", nullable = false)
+private Categoria categoria;
+
+@ManyToOne(fetch = FetchType.LAZY, optional = false)
+@JoinColumn(name = "proveedor_id", nullable = false)
+private Proveedor proveedor;
+```
+
+```java
+// Y entonces el EntityGraph las trae LAS DOS, o son 1 + 2N consultas
+@EntityGraph(attributePaths = {"categoria", "proveedor"})
+Page<Producto> findByDeletedFalse(Pageable pageable);
+```
+
+**En la unidad y en el examen solo se usan estas dos anotaciones.** `@OneToOne`, `@ManyToMany` y `@Embedded` están en el tema 3 de referencia.
 
 | | `fetch` por defecto | Lo correcto |
 |---|---|---|
@@ -226,7 +243,7 @@ List<FunkoResumen> resumen();
 int borradoLogico(@Param("id") Long id);
 ```
 
-:material-alert: **Nunca concatenes** en un `@Query`, ni en el nativo. Usa `:param` o `?1`.
+:material-alert: **Nunca concatenes** en un `@Query`, ni en el nativo. Usa siempre **`:nombre` con `@Param`**, nunca `?1`.
 :material-alert: `@Modifying` necesita **además** `@Transactional` en quien lo llama.
 :material-alert: `JOIN FETCH` + `Pageable` **sin `countQuery`** → Hibernate pagina **en memoria** y avisa con `applying in memory`.
 
@@ -280,6 +297,7 @@ return repositorio.findAll(spec, pageable).map(mapper::toResponse);   // Page<DT
 | `?sort=inventado` | **200** ordenando por `id` (o **400**), nunca **500** |
 | `?size=99999` | Se recorta al tope |
 
+:material-alert: `@PageableDefault(size = 20, sort = "id")` en el controlador: Spring rellena el `Pageable` solo, **no se leen los parámetros a mano**.
 :material-alert: Sin tope de `size`, `?size=1000000` carga la tabla entera: has paginado para nada.
 :material-alert: Sin lista blanca de `sort`, se puede ordenar por **cualquier** campo de la entidad.
 :material-alert: Sin sanear, `?sort=inventado` lanza `PropertyReferenceException` → **500**.
@@ -287,29 +305,49 @@ return repositorio.findAll(spec, pageable).map(mapper::toResponse);   // Page<DT
 ## `Specification` — criterios combinables
 
 ```java
-public interface R extends JpaRepository<Funko,Long>, JpaSpecificationExecutor<Funko> {}
+public interface R extends JpaRepository<Funko, Long>, JpaSpecificationExecutor<Funko> {}
 ```
 
+**Un `if` por filtro opcional**, encadenando con `.and(...)`:
+
 ```java
-Specification<Funko> spec = (root, q, cb) -> cb.isFalse(root.get("deleted"));
+// 1 · la condicion base, SIEMPRE se aplica
+Specification<Funko> spec = (root, query, cb) -> cb.isFalse(root.get("deleted"));
 
-spec = categoria.map(c -> spec.and((root, q, cb) ->
-        cb.equal(cb.upper(root.get("categoria").get("nombre")), c.toUpperCase())))
-        .orElse(spec);
+// 2 · un if por cada filtro que puede venir o no
+if (categoria.isPresent()) {
+    spec = spec.and((root, query, cb) ->
+            cb.equal(cb.upper(root.get("categoria").get("nombre")),
+                     categoria.get().toUpperCase()));
+}
+if (nombre.isPresent()) {
+    spec = spec.and((root, query, cb) ->
+            cb.like(cb.lower(root.get("nombre")),
+                    "%" + nombre.get().toLowerCase() + "%"));
+}
+if (precioMax.isPresent()) {
+    spec = spec.and((root, query, cb) ->
+            cb.lessThanOrEqualTo(root.get("precio"), precioMax.get()));
+}
 
-spec = precioMin.map(p -> spec.and((root, q, cb) ->
-        cb.greaterThanOrEqualTo(root.get("precio"), p))).orElse(spec);
-
-spec = nombre.map(n -> spec.and((root, q, cb) ->
-        cb.like(cb.lower(root.get("nombre")), "%" + n.toLowerCase() + "%")))
-        .orElse(spec);
-
+// 3 · criterios + paginacion, juntos
 return repositorio.findAll(spec, pageable).map(mapper::toResponse);
 ```
 
-`cb.equal` `notEqual` `like` `greaterThan(OrEqualTo)` `lessThan(OrEqualTo)` `between` `isNull` `isTrue` `isFalse` `in` `and` `or` `not` · `cb.upper` `cb.lower`
+| Lo que quieres | La condición |
+|---|---|
+| `= valor` | `cb.equal(root.get("campo"), v)` |
+| `LIKE '%v%'` sin mayúsculas | `cb.like(cb.lower(root.get("campo")), "%"+v.toLowerCase()+"%")` |
+| `<= v` · `>= v` | `cb.lessThanOrEqualTo(...)` · `cb.greaterThanOrEqualTo(...)` |
+| `BETWEEN a AND b` | `cb.between(root.get("campo"), a, b)` |
+| `> 0` | `cb.greaterThan(root.get("stock"), 0)` |
+| `= true` / `= false` | `cb.isTrue(...)` / `cb.isFalse(...)` |
+| `IS NULL` | `cb.isNull(root.get("campo"))` |
+| **Navegar la relación** (genera el `JOIN`) | `root.get("categoria").get("nombre")` |
 
-:material-alert: Con 4 filtros opcionales hay **16 combinaciones**. Con `if` anidados es inmantenible.
+:material-alert: Los nombres son **los de la entidad**, no los de la tabla: `createdAt`, no `created_at`.
+:material-alert: Con 4 filtros opcionales hay **16 combinaciones**: con métodos derivados no escala, con `if` + `and` son 4 bloques.
+:material-alert: Con **uno o dos** filtros, dos consultas derivadas son más legibles que una `Specification`.
 
 ## `@Transactional`
 

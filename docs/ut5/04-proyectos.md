@@ -812,6 +812,34 @@ public void deleteById(Long id) {
 
 ## Paso 6 · Paginación y criterios
 
+!!! success "De dónde sale cada pieza de este paso"
+    Todo lo que se escribe aquí está explicado en el [tema 2](02-resultados-avanzados.md). Esta es la correspondencia, por si hay que volver atrás:
+
+    | Lo que vas a escribir | Dónde se explica |
+    |---|---|
+    | `Page<Funko> findByDeletedFalse(Pageable p)` en el repositorio | [2.1.1](02-resultados-avanzados.md#211-el-repositorio-no-hay-que-escribir-nada) |
+    | `@PageableDefault(size = 20, sort = "id") Pageable pageable` en el controlador | [2.1.2](02-resultados-avanzados.md#212-el-controlador-recibir-un-pageable) |
+    | Qué devuelve el JSON: `content`, `totalElements`, `totalPages`… | [2.1.3](02-resultados-avanzados.md#213-el-resultado-que-es-un-page) |
+    | `.map(mapper::toResponse)` y el método `sanear(...)` | [2.1.4](02-resultados-avanzados.md#214-devolver-dtos-y-protegerse-de-lo-que-llega) |
+    | `extends JpaSpecificationExecutor<Funko>` | [2.2.1](02-resultados-avanzados.md#221-el-repositorio-una-interfaz-mas) |
+    | `(root, query, cb) -> cb.equal(...)` y la lista de condiciones | [2.2.2](02-resultados-avanzados.md#222-que-es-una-specification) |
+    | Un `if` por filtro opcional, encadenando con `.and(...)` | [2.2.3](02-resultados-avanzados.md#223-combinar-filtros-opcionales) |
+    | `repositorio.findAll(spec, pageable)` | [2.2.4](02-resultados-avanzados.md#224-criterios-y-paginacion-a-la-vez) |
+
+**Lo que hay que tener ya hecho antes de empezar este paso:** el repositorio del [paso 3](#paso-3-los-repositorios-aqui-desaparece-el-codigo), el mapeador del [paso 4](#paso-4-los-dtos-y-el-mapeador) y el servicio del [paso 5](#paso-5-el-servicio).
+
+**1 · El repositorio gana una interfaz:**
+
+```java title="funkos/repositories/FunkosRepository.java"
+public interface FunkosRepository
+        extends JpaRepository<Funko, Long>,
+                JpaSpecificationExecutor<Funko> {      // ← lo que añade este paso
+    // … lo que ya tenías del paso 3
+}
+```
+
+**2 · El servicio arma los filtros y se los pasa al repositorio:**
+
 ```java title="funkos/services/FunkosServiceImpl.java (la búsqueda)"
 @Override
 @Transactional(readOnly = true)
@@ -899,7 +927,7 @@ curl -s "localhost:8080/api/v1/funkos?page=0&size=2&sort=precio,desc" | jq
 !!! info "Spring Data JPA pone los tres parámetros solo"
     `page`, `size` y `sort` llegan resueltos dentro del `Pageable`: **no hay que leerlos ni convertirlos**. Y `sort` se puede repetir: `?sort=precio,desc&sort=nombre,asc`.
 
-    El [tema 2](02-resultados-avanzados.md#2132-pagination-link-en-el-header) explica además cómo devolver los enlaces de paginación en la cabecera `Link`, que es lo que espera un cliente REST estricto.
+    El [tema 2](02-resultados-avanzados.md#213-el-resultado-que-es-un-page) explica campo a campo lo que devuelve un `Page` y por qué cuesta **dos consultas**.
 
 ### Las tres opciones de paginación, y cuál elegir
 
@@ -1307,6 +1335,17 @@ public ProductoResponse vender(Long id, VentaRequest request) {
 ## Paso 4 · Paginación, orden y filtros
 
 El listado de productos es el que más se pide y el que más crece: va paginado desde el primer día.
+
+!!! success "Igual que en el proyecto A, con una diferencia"
+    Aquí el mapeador toca `getCategoria().getNombre()`, así que **la consulta paginada tiene que traer la categoría en la misma consulta**: por eso aparece el `@EntityGraph`, que en el proyecto A no hacía falta.
+
+    | Lo que vas a escribir | Dónde se explica |
+    |---|---|
+    | `Page<Producto>` + `Pageable` en el repositorio | [2.1.1](02-resultados-avanzados.md#211-el-repositorio-no-hay-que-escribir-nada) |
+    | `@PageableDefault` y `sanear(...)` en el controlador | [2.1.2](02-resultados-avanzados.md#212-el-controlador-recibir-un-pageable) y [2.1.4](02-resultados-avanzados.md#214-devolver-dtos-y-protegerse-de-lo-que-llega) |
+    | Los tres filtros opcionales con `Specification` | [2.2.3](02-resultados-avanzados.md#223-combinar-filtros-opcionales) |
+    | `findAll(spec, pageable)` | [2.2.4](02-resultados-avanzados.md#224-criterios-y-paginacion-a-la-vez) |
+    | **`@EntityGraph` para que no haya N+1** | Paso 2 de este mismo proyecto |
 
 ```java title="productos/repositories/ProductosRepository.java"
 /** Pagina Y trae la categoria en la misma consulta. */

@@ -1,39 +1,24 @@
 - [1. Spring Data y Spring Data JPA](#1-spring-data-y-spring-data-jpa)
-  - [1.1. Definiendo la conexión a la base de datos](#11-definiendo-la-conexión-a-la-base-de-datos)
+  - [1.1. Definiendo la conexión a la base de datos](#11-definiendo-la-conexion-a-la-base-de-datos)
   - [1.2. Definiendo tablas personalizadas o insertando datos](#12-definiendo-tablas-personalizadas-o-insertando-datos)
   - [1.3. Entidades, Modelos y Esquemas](#13-entidades-modelos-y-esquemas)
     - [1.3.1. Identificadores](#131-identificadores)
       - [1.3.1.1. Autoincremental vs UUID](#1311-autoincremental-vs-uuid)
     - [1.3.2. Marcas temporales](#132-marcas-temporales)
   - [1.4. Relaciones entre entidades](#14-relaciones-entre-entidades)
-    - [1.4.1. Relación Uno a Uno (OneToOne)](#141-relación-uno-a-uno-onetoone)
-    - [1.4.2. Relación Uno a Muchos (OneToMany/ManyToOne).](#142-relación-uno-a-muchos-onetomanymanytoone)
-    - [1.4.3. Relación Muchos a Muchos (ManyToMany)](#143-relación-muchos-a-muchos-manytomany)
+    - [1.4.1. Relación Uno a Uno (OneToOne)](#141-relacion-uno-a-uno-onetoone)
+    - [1.4.2. Relación Uno a Muchos (OneToMany/ManyToOne).](#142-relacion-uno-a-muchos-onetomanymanytoone)
+    - [1.4.3. Relación Muchos a Muchos (ManyToMany)](#143-relacion-muchos-a-muchos-manytomany)
     - [1.4.4. Relaciones Embebidas (Embedded)](#144-relaciones-embebidas-embedded)
-    - [1.4.5. Relaciones jerárquicas](#145-relaciones-jerárquicas)
-    - [1.4.6. Opciones de cascada](#146-opciones-de-cascada)
-    - [1.4.7. La opción OrphanRemoval](#147-la-opción-orphanremoval)
-    - [1.4.8. Eager vs Lazy Loading](#148-eager-vs-lazy-loading)
-    - [1.4.9. Borrado Físico vs Borrado Lógico](#149-borrado-físico-vs-borrado-lógico)
-    - [1.4.10. El problema de la recursión infinita y la bidireccional](#1410-el-problema-de-la-recursión-infinita-y-la-bidireccional)
+    - [1.4.5. Opciones de cascada](#145-opciones-de-cascada)
+    - [1.4.6. La opción OrphanRemoval](#146-la-opcion-orphanremoval)
+    - [1.4.7. Eager vs Lazy Loading](#147-eager-vs-lazy-loading)
+    - [1.4.8. Borrado Físico vs Borrado Lógico](#148-borrado-fisico-vs-borrado-logico)
+    - [1.4.9. El problema de la recursión infinita y la bidireccional](#149-el-problema-de-la-recursion-infinita-y-la-bidireccional)
   - [1.5. Repositorios en Spring Data JPA](#15-repositorios-en-spring-data-jpa)
     - [1.5.1. Creando consultas para nuestros repositorios](#151-creando-consultas-para-nuestros-repositorios)
-    - [1.5.2. Consultas generadas automáticamente](#152-consultas-generadas-automáticamente)
+    - [1.5.2. Consultas generadas automáticamente](#152-consultas-generadas-automaticamente)
     - [1.5.3. Consultas con Query y JPQL y SQL](#153-consultas-con-query-y-jpql-y-sql)
-  - [1.6. Testeando el Repositorio JPA](#16-testeando-el-repositorio-jpa)
-    - [1.6.1. TestEntityManager](#161-testentitymanager)
-    - [1.6.2. TestContainer](#162-testcontainer)
-      - [1.6.2.1. Dependencias (build.gradle.kts)](#1621-dependencias-buildgradlekts)
-      - [1.6.2.2. Configuración Principal (application.properties)](#1622-configuración-principal-applicationproperties)
-      - [1.6.2.3. Configuración de Test (application-test.properties)](#1623-configuración-de-test-application-testproperties)
-      - [1.6.2.4. Entidad Usuario](#1624-entidad-usuario)
-      - [1.6.2.5. Repositorio de Usuario](#1625-repositorio-de-usuario)
-      - [1.6.2.6. Clase Base para Tests de Repositorio](#1626-clase-base-para-tests-de-repositorio)
-      - [1.6.2.7. Tests Completos del Repositorio](#1627-tests-completos-del-repositorio)
-      - [1.6.2.8. Datos de Prueba SQL (/src/test/resources/data-test.sql)](#1628-datos-de-prueba-sql-srctestresourcesdata-testsql)
-      - [1.6.2.9. Archivo de Configuración Docker Compose (Opcional)](#1629-archivo-de-configuración-docker-compose-opcional)
-      - [1.6.2.10. Ejecución de Tests](#16210-ejecución-de-tests)
-  - [1.7. Proyecto del curso](#17-proyecto-del-curso)
 
 ![](../images/banner07.png)
 
@@ -84,11 +69,20 @@ Entre las principales ventajas de Spring Data JPA se encuentran:
 
 Spring Data JPA proporciona una implementación de la API JPA estándar para la persistencia de datos en bases de datos relacionales y proporciona una capa de abstracción adicional que simplifica el trabajo con bases de datos relacionales en aplicaciones Java.
 
-Para configurar Spring Data JPA en un proyecto, debemos agregar las siguientes dependencias en el archivo build.gradle.kts:
+Para configurar Spring Data JPA en un proyecto, debemos agregar las siguientes dependencias en el archivo `pom.xml`:
 
-```kotlin
-implementation("org.springframework.boot:spring-boot-starter-data-jpa")
-implementation("com.h2database:h2") // base de datos a usar, puede ser otra
+```xml
+<dependency>
+  <groupId>org.springframework.boot</groupId>
+  <artifactId>spring-boot-starter-data-jpa</artifactId>
+</dependency>
+
+<!-- la base de datos a usar, puede ser otra -->
+<dependency>
+  <groupId>com.h2database</groupId>
+  <artifactId>h2</artifactId>
+  <scope>runtime</scope>
+</dependency>
 ```
 
 ## 1.1. Definiendo la conexión a la base de datos
@@ -282,12 +276,12 @@ graph TD
         Auto1["Fácil de usar<br/>✅"]
         Auto2["Integridad referencial<br/>✅"]
         Auto3["Predecible<br/>❌ Riesgo de adivinanza"]
-        Auto4["Testing complicado<br/>❌ NULL hasta insertar"]
+        Auto4["Se adivina el siguiente<br/>❌"]
     end
     
     subgraph "UUID"
         UUID1["Seguro<br/>✅"]
-        UUID2["Testing fácil<br/>✅ Sin NULL"]
+        UUID2["Se genera sin insertar<br/>✅"]
         UUID3["Difícil de leer<br/>❌"]
         UUID4["Indexación compleja<br/>❌"]
     end
@@ -504,53 +498,7 @@ public class Person {
 }
 ```
 
-### 1.4.5. Relaciones jerárquicas
-En JPA, puedes modelar jerarquías de clases y herencia utilizando una de las tres estrategias de herencia disponibles: `SINGLE_TABLE`, `JOINED`, y `TABLE_PER_CLASS`.
-
-1. `SINGLE_TABLE`: Con esta estrategia, todas las clases de la jerarquía de herencia se mapean a una sola tabla. La tabla incluye una columna de discriminador para identificar a qué clase pertenece cada fila.
-
-2. `JOINED`: En esta estrategia, cada clase en la jerarquía de herencia se mapea a su propia tabla. Las tablas se unen utilizando claves foráneas.
-
-3. `TABLE_PER_CLASS`: Con esta estrategia, cada clase en la jerarquía de herencia se mapea a su propia tabla. Las tablas no están directamente relacionadas y no se utilizan claves foráneas.
-
-Aquí tienes un ejemplo de cómo podrías definir una jerarquía de clases utilizando la estrategia `SINGLE_TABLE`:
-
-```java
-import javax.persistence.*;
-
-@Entity
-@Inheritance(strategy = InheritanceType.SINGLE_TABLE)
-@DiscriminatorColumn(name = "tipo")
-public abstract class Vehiculo {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-
-    private String marca;
-
-    // getters and setters
-}
-
-@Entity
-@DiscriminatorValue("auto")
-public class Auto extends Vehiculo {
-    private int numeroDePuertas;
-
-    // getters and setters
-}
-
-@Entity
-@DiscriminatorValue("moto")
-public class Moto extends Vehiculo {
-    private boolean tieneSidecar;
-
-    // getters and setters
-}
-```
-
-En este ejemplo, `Vehiculo` es la superclase y `Auto` y `Moto` son las subclases. Todas las instancias de `Vehiculo`, `Auto`, y `Moto` se almacenarán en una única tabla, y la columna `tipo` se utilizará para determinar si una fila específica es un `Auto` o una `Moto`.
-
-### 1.4.6. Opciones de cascada
+### 1.4.5. Opciones de cascada
 En Spring Data JPA, la cascada es una opción que te permite propagar una acción desde una entidad a otra relacionada. Por ejemplo, si tienes una entidad "Libro" y una entidad "Autor" y estableces una relación Uno a Muchos, si configuras la cascada en la relación, cuando elimines un libro, también se eliminarán todos los autores asociados.
 
 Para configurar la cascada en una relación, debes utilizar la anotación `CascadeType`. Por defecto, la cascada no se habilita, pero puedes agregar opciones según tus necesidades. Algunas de las opciones de cascada disponibles son:
@@ -599,7 +547,7 @@ public class Player {
 
 En este ejemplo, se ha establecido la opción de cascada `CascadeType.ALL` en ambas direcciones de la relación Uno a Muchos, lo que significa que cualquier acción realizada en una entidad se propagará automáticamente a la entidad relacionada.
 
-### 1.4.7. La opción OrphanRemoval
+### 1.4.6. La opción OrphanRemoval
 La opción `orphanRemoval` en JPA es una característica que permite eliminar automáticamente las entidades relacionadas que ya no están asociadas con la entidad padre. Esto se utiliza cuando la entidad principal es la única que debe tener la referencia a la entidad secundaria, y cuando se elimina la referencia a la entidad secundaria desde la entidad principal, la entidad secundaria ya no tiene ninguna relación con ninguna otra entidad, por lo que se puede eliminar automáticamente.
 
 Por ejemplo, si tienes una entidad `Empleado` que tiene una relación `@OneToMany` con la entidad `Proyecto`, y configuras la opción `orphanRemoval = true` en la relación, cuando eliminas un proyecto de la lista de proyectos de un empleado, también se eliminará automáticamente el proyecto de la base de datos si no hay otra relación existente entre ese proyecto y otro empleado.
@@ -640,7 +588,7 @@ public class Proyecto {
 
 En este ejemplo, se ha habilitado la opción `orphanRemoval = true` en la relación `@OneToMany` entre la entidad `Empleado` y `Proyecto`. Esto significa que si un proyecto es eliminado de la lista de proyectos de un empleado, y ese proyecto ya no está asociado con ningún otro empleado, entonces ese proyecto también se eliminará automáticamente de la base de datos.
 
-### 1.4.8. Eager vs Lazy Loading
+### 1.4.7. Eager vs Lazy Loading
 En JPA, el "Eager Loading" (carga ansiosa) y el "Lazy Loading" (carga perezosa) son dos estrategias diferentes para cargar entidades relacionadas en una base de datos.
 
 - **Eager Loading**: Con esta estrategia, las entidades relacionadas se cargan de forma anticipada, es decir, se obtienen de la base de datos en el mismo momento en que se carga la entidad principal. Esto puede ser útil cuando se sabe que se necesitarán las entidades relacionadas, pero puede afectar el rendimiento si se cargan demasiadas entidades innecesarias.
@@ -718,7 +666,7 @@ public class Player {
 En este ejemplo, ambas relaciones utilizan `FetchType.LAZY`, lo que significa que tanto los jugadores asociados a un equipo como el equipo asociado a un jugador solo se cargarán cuando se acceda a ellos.
 
 
-### 1.4.9. Borrado Físico vs Borrado Lógico
+### 1.4.8. Borrado Físico vs Borrado Lógico
 En Spring Data JPA, puedes elegir entre el borrado físico y el borrado lógico para eliminar entidades de la base de datos. El borrado físico elimina la entidad de la base de datos, mientras que el borrado lógico establece un indicador de eliminación en la entidad y la mantiene en la base de datos.
 
 El borrado físico y el borrado lógico son dos enfoques diferentes para eliminar datos de una base de datos. Cada enfoque tiene sus propias ventajas y consideraciones. Aquí tienes una comparación de las ventajas de cada uno:
@@ -823,178 +771,68 @@ public interface ProductoRepository extends JpaRepository<Producto, Long> {
 }
 ```
 
-### 1.4.10. El problema de la recursión infinita y la bidireccional
+### 1.4.9. El problema de la recursión infinita y la bidireccional
 
-Las relaciones bidireccionales en Spring Data JPA pueden ser peligrosas debido a varios problemas potenciales:
+**El problema, en un ejemplo.** Un `Equipo` tiene una lista de `Jugador`, y cada `Jugador` tiene su `Equipo`. Si devuelves un equipo tal cual en el JSON:
 
-1. **Recursión infinita**: Como mencionaste, si tienes una relación bidireccional entre dos entidades y no configuras correctamente la serialización, puedes terminar con una recursión infinita. Esto ocurre porque cada entidad está tratando de serializar a la otra, lo que lleva a un ciclo infinito.
+```
+equipo → jugadores → equipo → jugadores → equipo → …
+```
 
-2. **Actualizaciones inesperadas de la base de datos**: En una relación bidireccional, debes tener cuidado con qué entidad es la "propietaria" de la relación. La entidad propietaria es la que Hibernate utiliza para determinar el estado de la relación en la base de datos. Si no configuras esto correctamente, puedes terminar con actualizaciones inesperadas en tu base de datos.
-
-3. **Rendimiento**: Las relaciones bidireccionales pueden afectar el rendimiento de tu aplicación si no se manejan correctamente. Por ejemplo, si cargas una entidad que tiene una relación bidireccional con muchas otras entidades, Hibernate puede terminar cargando muchas más entidades de las que realmente necesitas.
-
-A pesar de estos problemas, hay ocasiones en las que las relaciones bidireccionales son útiles. Por ejemplo, si necesitas navegar por la relación en ambas direcciones en tu código, una relación bidireccional puede ser la mejor opción.
-
-En cuanto a cuándo puedes evitar las relaciones bidireccionales, depende de tus necesidades específicas. En general, puedes evitar una relación bidireccional si solo necesitas navegar por la relación en una dirección. Por ejemplo, en una relación OneToMany, si solo necesitas ir de la entidad "uno" a las entidades "muchos", pero no al revés, puedes hacer que la relación sea unidireccional eliminando la referencia a la entidad "uno" en las entidades "muchos". De manera similar, en una relación ManyToOne, si solo necesitas ir de las entidades "muchos" a la entidad "uno", pero no al revés, puedes hacer que la relación sea unidireccional eliminando la colección de entidades "muchos" en la entidad "uno".
-
-En Spring Data JPA, cuando se establece una relación bidireccional entre dos entidades, se produce un problema de recursión infinita al serializar las entidades a JSON. Esto se debe a que cuando se serializa una entidad, también se serializan todas las entidades relacionadas, y cuando se serializa una entidad relacionada, también se serializa la entidad original, y así sucesivamente.
-
-Por ejemplo, si tienes una entidad "Equipo" que tiene una relación bidireccional con una entidad "Jugador", cuando serializas un equipo a JSON, también se serializarán todos los jugadores asociados, y cuando se serializa un jugador a JSON, también se serializará el equipo asociado, y así sucesivamente.
-
-Es importante que según tu modelo de datos analices si necesitas o no la bidireccionalidad. En caso de que no la necesites, puedes eliminarla y así evitar el problema de la recursión infinita.
-
-Para evitar este problema, debes agregar la anotación `@JsonIgnoreProperties` o `@JsonBackReference` en la entidad que no quieres que se serialice. 
-
-Las anotaciones `@JsonBackReference` y `@JsonManagedReference` de Jackson son una forma de manejar las relaciones bidireccionales y resolver el problema de la recursión infinita. Sin embargo, estas anotaciones pueden ser un poco confusas y difíciles de manejar, especialmente cuando tienes relaciones más complejas.
-
-Por otro lado, la anotación `@JsonIgnoreProperties` es más fácil de entender y manejar. Simplemente especificas las propiedades que quieres ignorar durante la serialización y Jackson se encargará del resto. Cuando se utiliza la anotación `@JsonIgnoreProperties`, se debe especificar el nombre de la propiedad que se quiere ignorar.
-
-Por ejemplo, si no quieres que se serialicen los jugadores cuando serializas un equipo, puedes agregar la anotación `@JsonIgnoreProperties` en la entidad "Equipo" de la siguiente manera:
+Jackson entra en bucle y la petición acaba en `StackOverflowError`.
 
 ```java
 @Entity
-public class Team {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+public class Equipo {
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    
-    private String name;
-    
-    @OneToMany(mappedBy = "team", cascade = CascadeType.ALL)
-    @JsonIgnoreProperties("team")
-    private List<Player> players;
+    private String nombre;
 
-    // getters and setters
+    @OneToMany(mappedBy = "equipo")
+    private List<Jugador> jugadores = new ArrayList<>();
 }
 
 @Entity
-public class Player {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+public class Jugador {
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    
-    private String name;
-    
-    private int number;
-    
-    @ManyToOne(cascade = CascadeType.ALL)
-    @JoinColumn(name = "team_id")
-    private Team team;
+    private String nombre;
 
-    // getters and setters
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "equipo_id")
+    private Equipo equipo;         // ← vuelve al equipo: aquí está el ciclo
 }
 ```
 
-Este ejemplo con la anotación `@JsonIgnoreProperties` es más fácil de entender y manejar que el ejemplo con las anotaciones `@JsonBackReference` y `@JsonManagedReference`. En este ejemplo, @JsonManagedReference está en el lado "uno" de la relación (Team), que será el lado que se serializará normalmente. @JsonBackReference está en el lado "muchos" de la relación (Player), que será el lado que se omitirá durante la serialización para evitar la recursión infinita. Ten en cuenta que estas anotaciones solo afectan a la serialización a JSON y no a la persistencia de las entidades en la base de datos. Las anotaciones de JPA (@OneToMany, @ManyToOne, etc.) seguirán controlando cómo se persisten las entidades.
+**La solución buena: no serializar entidades nunca.** El controlador devuelve un DTO, y un DTO no tiene ciclos porque lo diseñas tú:
 
 ```java
-@Entity
-public class Team {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    
-    private String name;
-    
-    @OneToMany(mappedBy = "team", cascade = CascadeType.ALL)
-    @JsonManagedReference
-    private List<Player> players;
-
-    // getters and setters
-}
-
-@Entity
-public class Player {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    
-    private String name;
-    
-    private int number;
-    
-    @ManyToOne(cascade = CascadeType.ALL)
-    @JoinColumn(name = "team_id")
-    @JsonBackReference
-    private Team team;
-
-    // getters and setters
-}
+public record EquipoResponse(Long id, String nombre, int numeroDeJugadores) {}
+public record JugadorResponse(Long id, String nombre, String equipoNombre) {}
 ```
 
+Es la misma regla de la [UT4](../ut4/03-repositorios-servicios-dtos.md), y aquí además te ahorra este problema entero.
 
-Si por el contrario, quieres que se serialice el equipo cuando serializas un jugador, puedes agregar la anotación `@JsonIgnoreProperties` en la entidad "Jugador" de la siguiente manera:
+!!! info "Y si aun así tienes que serializar la entidad"
+    Hay una anotación de Jackson para cortar el ciclo, `@JsonIgnoreProperties`, que se pone en el lado que no quieres que vuelva:
 
-```java
-@Entity
-public class Team {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    
-    private String name;
-    
-    @OneToMany(mappedBy = "team", cascade = CascadeType.ALL)
-    private List<Player> players;
+    ```java
+    @OneToMany(mappedBy = "equipo")
+    @JsonIgnoreProperties("equipo")      // los jugadores NO vuelven a serializar su equipo
+    private List<Jugador> jugadores;
+    ```
 
-    // getters and setters
-}
+    Existen también `@JsonManagedReference` y `@JsonBackReference`, que hacen lo mismo repartidas entre las dos entidades. **No las usamos en este curso**: si el controlador devuelve DTOs, ninguna hace falta.
 
-@Entity
-public class Player {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    
-    private String name;
-    
-    private int number;
-    
-    @ManyToOne(cascade = CascadeType.ALL)
-    @JoinColumn(name = "team_id")
-    @JsonIgnoreProperties("players")
-    private Team team;
+!!! success "¿Hace falta la relación en las dos direcciones?"
+    **Casi nunca.** La clave ajena vive en la tabla del lado «muchos», así que con el `@ManyToOne` la relación ya funciona entera.
 
-    // getters and setters
-}
-```
+    | | Cuándo |
+    |---|---|
+    | **Solo `@ManyToOne`** | Si para listar los jugadores de un equipo consultas el repositorio de jugadores. **Es lo normal** |
+    | **Las dos direcciones** | Si de verdad necesitas `equipo.getJugadores()` dentro de la lógica |
 
-Ahora este mismo ejemplo con las anotaciones `@JsonBackReference` y `@JsonManagedReference`. En este caso, `@JsonBackReference` está en el lado "uno" de la relación (Team), que será el lado que se omitirá durante la serialización. `@JsonManagedReference` está en el lado "muchos" de la relación (Player), que será el lado que se serializará normalmente. Esto evitará la recursión infinita porque cuando Jackson intenta serializar un objeto Player, no intentará serializar los objetos Team relacionados a través de la propiedad players.
-
-```java
-@Entity
-public class Team {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    
-    private String name;
-    
-    @OneToMany(mappedBy = "team", cascade = CascadeType.ALL)
-    @JsonBackReference
-    private List<Player> players;
-
-    // getters and setters
-}
-
-@Entity
-public class Player {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    
-    private String name;
-    
-    private int number;
-    
-    @ManyToOne(cascade = CascadeType.ALL)
-    @JoinColumn(name = "team_id")
-    @JsonManagedReference
-    private Team team;
-
-    // getters and setters
-}
-```
+    Poner las dos direcciones «por si acaso» trae tres problemas —el ciclo al serializar, actualizaciones inesperadas si te equivocas de lado dueño, y consultas de más— a cambio de una comodidad que no estás usando.
 
 ## 1.5. Repositorios en Spring Data JPA
 En Spring Data JPA, un repositorio (anotado con `@Repository`) es una interfaz que define una colección de métodos para acceder y manipular datos en una base de datos relacional. Un repositorio permite abstraer la capa de acceso a datos y facilita la implementación de operaciones CRUD (crear, leer, actualizar, eliminar) en la aplicación. De hecho ya tiene implementados los métodos CRUD básicos, por lo que no es necesario escribir código adicional para interactuar con la base de datos.
@@ -1027,8 +865,8 @@ A la hora de crear consultas para nuestros repositorios, Spring Data JPA nos ofr
 public interface UserRepository extends JpaRepository<User, Long> {
 
     // Consulta personalizada utilizando JPQL
-    @Query("SELECT u FROM User u WHERE u.email = ?1")
-    User findByEmail(String email);
+    @Query("SELECT u FROM User u WHERE u.email = :email")
+    User findByEmail(@Param("email") String email);
 
     // Consulta automática utilizando el nombre del método
     Optional<User> findByUsername(String username);
@@ -1111,100 +949,108 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 ```
 
 ### 1.5.3. Consultas con Query y JPQL y SQL
-JPQL significa Java Persistence Query Language. Es un lenguaje de consulta orientado a objetos que se utiliza para hacer consultas contra bases de datos en aplicaciones que utilizan la Java Persistence API (JPA).
 
-JPQL es similar a SQL, pero opera en objetos, atributos de objetos y métodos de objetos en lugar de tablas y columnas de bases de datos. Por ejemplo, en lugar de hacer referencia a columnas y tablas, las consultas JPQL hacen referencia a clases y atributos de clase.
+JPQL significa *Java Persistence Query Language*. Es un lenguaje de consulta orientado a objetos que se utiliza para hacer consultas contra bases de datos en aplicaciones que usan JPA.
 
-Debemos tener en cuenta que si queremos modificar datos debemos usar `@Modifyin`g (en la definición de la consulta) y `@Transactional` (en el método que lo usa).
+JPQL se parece a SQL, pero **opera sobre clases y atributos de Java, no sobre tablas y columnas**. Donde en SQL escribirías `SELECT * FROM usuarios`, en JPQL escribes `SELECT u FROM Usuario u`.
 
-Podemos hacer uso de JPQL para crear nuestras propias consultas usando `@Query`.
+Si la consulta **modifica datos**, hay que añadir `@Modifying` en la definición y `@Transactional` en quien la llama.
+
+!!! success "Los parámetros se escriben con `:nombre`, no con `?1`"
+    JPA admite dos formas de pasar parámetros, y **en este curso usamos siempre la primera**:
+
+    | | Cómo se escribe | Veredicto |
+    |---|---|---|
+    | **Con nombre** | `:email` en la consulta y `@Param("email")` en el método | ✅ **La que usamos** |
+    | Por posición | `?1`, `?2`… según el orden de los argumentos | ❌ |
+
+    ```java
+    // ✅ con nombre: se lee, y da igual el orden de los argumentos
+    @Query("SELECT u FROM Usuario u WHERE u.nombre = :nombre AND u.email = :email")
+    Optional<Usuario> buscar(@Param("nombre") String nombre, @Param("email") String email);
+
+    // ❌ por posición: con dos parámetros del mismo tipo, intercambiarlos NO da error
+    @Query("SELECT u FROM Usuario u WHERE u.nombre = ?1 AND u.email = ?2")
+    Optional<Usuario> buscar(String nombre, String email);
+    ```
+
+    Es la misma idea que el `:parametro` del `JdbcClient` de la [UT4](../ut4/03-repositorios-servicios-dtos.md).
+
+**Consultas con JPQL:**
 
 ```java
-@Repository
 public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 
-    @Query("SELECT u FROM Usuario u WHERE u.nombre = ?1")
-    List<Usuario> buscarPorNombre(String nombre);
-    
-    @Query("SELECT u FROM Usuario u WHERE u.nombre LIKE %?1%")
-    List<Usuario> buscarPorNombreContiene(String nombre);
-    
-    @Query("SELECT u FROM Usuario u WHERE u.fechaCreacion > ?1")
-    List<Usuario> buscarPorFechaCreacionDespuesDe(LocalDate fecha);
-    
-    @Query("SELECT u FROM Usuario u WHERE u.nombre = ?1 AND u.email = ?2")
-    Optional<Usuario> buscarPorNombreYEmail(String nombre, String email);
-    
+    // ── Buscar ──────────────────────────────────────────────────────────
+    @Query("SELECT u FROM Usuario u WHERE u.nombre = :nombre")
+    List<Usuario> buscarPorNombre(@Param("nombre") String nombre);
+
+    @Query("SELECT u FROM Usuario u WHERE u.nombre LIKE %:texto%")
+    List<Usuario> buscarPorNombreContiene(@Param("texto") String texto);
+
+    @Query("SELECT u FROM Usuario u WHERE u.fechaCreacion > :fecha")
+    List<Usuario> buscarCreadosDespuesDe(@Param("fecha") LocalDate fecha);
+
+    @Query("SELECT u FROM Usuario u WHERE u.nombre IN :nombres")
+    List<Usuario> buscarPorNombres(@Param("nombres") List<String> nombres);
+
+    // Devuelve Optional porque puede no haber ninguno
+    @Query("SELECT u FROM Usuario u WHERE u.email = :email")
+    Optional<Usuario> buscarPorEmail(@Param("email") String email);
+
+    // ── Ordenar ─────────────────────────────────────────────────────────
     @Query("SELECT u FROM Usuario u ORDER BY u.nombre ASC")
     List<Usuario> buscarTodosOrdenadosPorNombre();
-    
-    @Query("SELECT u FROM Usuario u WHERE u.nombre IN ?1")
-    List<Usuario> buscarPorNombres(List<String> nombres);
-    
-    // Consultas con Optional
-    @Query("SELECT u FROM Usuario u WHERE u.email = ?1")
-    Optional<Usuario> buscarPorEmail(String email);
-    
-    @Query("SELECT u FROM Usuario u WHERE u.nombre = ?1 AND u.email = ?2")
-    Optional<Usuario> buscarPorNombreYEmail(String nombre, String email);
-    
-    // Consultas con Order
-    @Query("SELECT u FROM Usuario u ORDER BY u.nombre ASC")
-    List<Usuario> buscarTodosOrdenadosPorNombre();
-    
-    @Query("SELECT u FROM Usuario u WHERE u.nombre LIKE %?1% ORDER BY u.email DESC")
-    List<Usuario> buscarPorNombreContieneOrdenadoPorEmailDesc(String nombre);
 
-    // Métodos para actualizar
+    // ── Contar y agregar: lo hace la base de datos ──────────────────────
+    @Query("SELECT count(u) FROM Usuario u WHERE u.activo = true")
+    long contarActivos();
+
+    // ── Modificar: @Modifying + @Transactional en quien lo llama ────────
     @Modifying
-    @Query("UPDATE Usuario u SET u.email = ?1 WHERE u.nombre = ?2")
-    int actualizarEmailPorNombre(String email, String nombre);
+    @Query("UPDATE Usuario u SET u.email = :email WHERE u.nombre = :nombre")
+    int actualizarEmailPorNombre(@Param("email") String email,
+                                 @Param("nombre") String nombre);
 
     @Modifying
-    @Query("UPDATE Usuario u SET u.nombre = ?1 WHERE u.email = ?2")
-    int actualizarNombrePorEmail(String nombre, String email);
-
-    // joins
-    @Query("SELECT u FROM Usuario u JOIN u.roles r WHERE r.nombre = ?1")
-    List<Usuario> buscarPorRol(String rol);
-    
-    @Query("SELECT u FROM Usuario u JOIN u.roles r WHERE r.nombre IN ?1")
-    List<Usuario> buscarPorRoles(List<String> roles);
-    
-    @Query("SELECT u, r FROM Usuario u JOIN u.roles r WHERE u.nombre = ?1")
-    List<Object[]> buscarUsuarioYRolesPorNombre(String nombre);
-
-    // Metodos para borrar
-    @Modifying
-    @Query("DELETE FROM Usuario u WHERE u.nombre = ?1")
-    void borrarPorNombre(String nombre);
+    @Query("DELETE FROM Usuario u WHERE u.nombre = :nombre")
+    int borrarPorNombre(@Param("nombre") String nombre);
 }
 ```
 
-Por otro lado, podemos crear consultas personalizadas utilizando SQL nativo. Para ello, debemos utilizar la anotación `@Query` y especificar el atributo `nativeQuery` como `true`.
+!!! info "El `%` del `LIKE` va dentro de la consulta o dentro del valor, pero solo una vez"
+    ```java
+    @Query("SELECT u FROM Usuario u WHERE u.nombre LIKE %:texto%")   // los % en la consulta
+    List<Usuario> contiene(@Param("texto") String texto);            // y se pasa "ana"
+    ```
+
+    La otra forma es dejar la consulta con `LIKE :texto` y pasar `"%ana%"` desde el servicio. **Lo que no se puede es hacer las dos cosas**, o buscarás `%%ana%%`.
+
+**Consultas con SQL nativo**, cuando JPQL no llega. Aquí los nombres ya son los de **la tabla y las columnas**:
 
 ```java
-@Repository
 public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
-    
-    // Selección con SQL nativo
-    @Query(value = "SELECT * FROM usuarios WHERE nombre = ?1", nativeQuery = true)
-    List<Usuario> buscarPorNombre(String nombre);
-    
-    // Ordenamiento con SQL nativo
-    @Query(value = "SELECT * FROM usuarios ORDER BY nombre ASC", nativeQuery = true)
-    List<Usuario> buscarTodosOrdenadosPorNombre();
-    
-    // Actualización con SQL nativo
+
+    @Query(value = "SELECT * FROM usuarios WHERE nombre = :nombre",
+           nativeQuery = true)
+    List<Usuario> buscarPorNombreNativo(@Param("nombre") String nombre);
+
     @Modifying
-    @Query(value = "UPDATE usuarios SET email = ?1 WHERE nombre = ?2", nativeQuery = true)
-    int actualizarEmailPorNombre(String email, String nombre);
-    
-    // Uso de JOIN en SQL nativo
-    @Query(value = "SELECT * FROM usuarios u JOIN roles r ON u.role_id = r.id WHERE r.nombre = ?1", nativeQuery = true)
-    List<Usuario> buscarPorRol(String rol);
+    @Query(value = "UPDATE usuarios SET email = :email WHERE nombre = :nombre",
+           nativeQuery = true)
+    int actualizarEmailNativo(@Param("email") String email,
+                              @Param("nombre") String nombre);
 }
-```	
+```
+
+| | JPQL | `nativeQuery = true` |
+|---|---|---|
+| Nombres que usa | **Entidad y atributos Java** | Tabla y columnas SQL |
+| Portable entre motores | **Sí** | No |
+| Se comprueba al arrancar | **Sí** | No: falla al ejecutarse |
+| Funciones propias del motor | No | **Sí** |
+
+**Usa JPQL.** El nativo, solo para algo que JPQL no sepa expresar, sabiendo que pierdes la portabilidad y el aviso al arrancar, que es justo lo que has venido a buscar al ORM.
 
 ## Excepciones Personalizadas
 De la misma manera que en los servicios, en Spring Data JPA, las excepciones personalizadas se utilizan para manejar errores específicos de la aplicación. Por ejemplo, si intentas guardar una entidad con un nombre (y este es clave única) que ya existe en la base de datos, se lanzará una excepción de tipo `DataIntegrityViolationException`. Sin embargo, en lugar de lanzar esta excepción, puedes crear tu propia excepción personalizada y lanzarla en su lugar. O por ejemplo, si vas a buscar una entidad por su id y no existe, se lanzará una excepción de tipo `EmptyResultDataAccessException`. En lugar de lanzar esta excepción, puedes crear tu propia excepción personalizada y lanzarla en su lugar.
@@ -1227,660 +1073,12 @@ public class RaquetaNotFoundException extends RaquetaException {
 }
 ```
 
-## 1.6. Testeando el Repositorio JPA
-
-### 1.6.1. TestEntityManager
-Para testear el repositorio JPA, podemos utilizar la anotación `@DataJpaTest`. La anotación `@DataJpaTest` es una anotación de prueba proporcionada por Spring Boot que se utiliza para probar repositorios JPA en una aplicación. Al usar esta anotación, se carga un contexto de Spring Data JPA específico para las pruebas, lo que permite probar el comportamiento del repositorio sin tener que cargar todo el contexto de la aplicación.
-
-Una de las características clave de @DataJpaTest es que proporciona una instancia de `TestEntityManager`. El `TestEntityManager` es una implementación especializada de la interfaz EntityManager que se utiliza para realizar pruebas en el contexto de persistencia de JPA. Proporciona métodos para realizar operaciones CRUD (crear, leer, actualizar y eliminar) en entidades JPA durante las pruebas.
-
-El `TestEntityManager` es similar al `EntityManager` estándar, pero tiene algunas diferencias importantes. Una diferencia es que el `TestEntityManager` opera en un contexto de prueba aislado y no afecta a la base de datos "real". Esto significa que las operaciones realizadas con el `TestEntityManager` no se reflejarán en la base de datos persistente utilizada por la aplicación en producción.
-
-Al utilizar `@DataJpaTest` y `TestEntityManager`, puedes escribir pruebas para tus repositorios JPA sin tener que preocuparte por configurar una base de datos separada o afectar la base de datos existente. El `TestEntityManager` te permite realizar operaciones de prueba en entidades JPA de manera conveniente y controlada durante las pruebas.
-
-Por ejemplo:
-
-```java
-@DataJpaTest
-class RaquetaRepositoryTest {
-
-    @Autowired
-    private RaquetasRepository repository;
-    @Autowired
-    private TestEntityManager entityManager; // EntityManager para hacer las pruebas
-
-    @Test
-    void findAll() {
-        // Que queremos que haya...
-        entityManager.merge(raqueta);
-        entityManager.flush(); 
-
-        var raquetas = repository.findAll();
-
-
-        assertAll(
-                () -> assertNotNull(raquetas),
-                () -> assertTrue(raquetas.size() > 0)
-        );
-    }
-
-    // Test que busca un raqueta de tenis por el id
-
-    @Test
-    void findById() {
-        // que queremos
-        var res = entityManager.merge(raqueta);
-        entityManager.flush();
-
-        var raqueta = repository.findById(res.getId());
-
-        assertAll(
-                () -> assertNotNull(raqueta),
-                () -> assertEquals("Babolat", raqueta.get().getMarca()),
-                () -> assertEquals("Pure Aero", raqueta.get().getModelo()),
-                () -> assertEquals(199.95, raqueta.get().getPrecio())
-        );
-    }
-
-    @Test
-    void saveUpdate() {
-        // Que queremos
-        var res = entityManager.merge(raqueta);
-        entityManager.flush();
-
-        var raqueta = repository.findById(res.getId()).get();
-        raqueta.setMarca("Test Update");
-        raqueta.setModelo("Test Update");
-        raqueta.setPrecio(999.99);
-
-        var raquetaSaved = repository.save(raqueta);
-
-        assertAll(
-                () -> assertNotNull(raquetaSaved),
-                () -> assertEquals(1L, raquetaSaved.getId()),
-                () -> assertEquals("Test Update", raquetaSaved.getMarca()),
-                () -> assertEquals("Test Update", raquetaSaved.getModelo()),
-                () -> assertEquals(999.99, raquetaSaved.getPrecio())
-        );
-    }
-}
-```
-
-El resto de elementos se pueden testear de la misma manera que hemos hecho en el temas anteriores.
-
-### 1.6.2. TestContainer
-Para testear nuestro repositorio JPA con TestContainers, primero debemos asegurarnos de tener las dependencias necesarias en nuestro archivo `build.gradle.kts`. En este caso, usaremos H2 como base de datos en memoria para desarrollo y TestContainers para los tests.
-
-
-#### 1.6.2.1. Dependencias (build.gradle.kts)
-
-```kotlin name=build.gradle.kts
-import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
-
-plugins {
-    id("org.springframework.boot") version "3.2.0"
-    id("io.spring.dependency-management") version "1.1.4"
-    kotlin("jvm") version "1.9.20"
-    kotlin("plugin.spring") version "1.9.20"
-    kotlin("plugin.jpa") version "1.9.20"
-}
-
-group = "dev.joseluisgs"
-version = "1.0.0"
-java.sourceCompatibility = JavaVersion.VERSION_17
-
-repositories {
-    mavenCentral()
-}
-
-dependencies {
-    // Spring Boot Starters
-    implementation("org.springframework.boot:spring-boot-starter-data-jpa")
-    implementation("org.springframework.boot:spring-boot-starter-web")
-    implementation("org.springframework.boot:spring-boot-starter-validation")
-    
-    // Kotlin
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
-    implementation("org.jetbrains.kotlin:kotlin-reflect")
-    
-    // Base de datos
-    runtimeOnly("com.h2database:h2")
-    
-    // Testing
-    testImplementation("org.springframework.boot:spring-boot-starter-test")
-    testImplementation("org.springframework.boot:spring-boot-testcontainers")
-    
-    // TestContainers
-    testImplementation("org.testcontainers:junit-jupiter")
-    testImplementation("org.testcontainers:testcontainers")
-    // Para H2 usamos el contenedor genérico ya que H2 es embebida
-    // pero podemos usar PostgreSQL o MySQL para tests más realistas
-    testImplementation("org.testcontainers:postgresql")
-}
-
-dependencyManagement {
-    imports {
-        mavenBom("org.testcontainers:testcontainers-bom:1.19.1")
-    }
-}
-
-tasks.withType<KotlinCompile> {
-    kotlinOptions {
-        freeCompilerArgs = listOf("-Xjsr305=strict")
-        jvmTarget = "17"
-    }
-}
-
-tasks.withType<Test> {
-    useJUnitPlatform()
-}
-```
-
-#### 1.6.2.2. Configuración Principal (application.properties)
-
-```properties
-# Configuración de la aplicación principal
-spring.application.name=jpa-testcontainers-tutorial
-
-# Base de datos H2 para desarrollo
-spring.datasource.url=jdbc:h2:mem:devdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
-spring.datasource.driverClassName=org.h2.Driver
-spring.datasource.username=sa
-spring.datasource.password=
-
-# JPA/Hibernate
-spring.jpa.database-platform=org.hibernate.dialect.H2Dialect
-spring.jpa.hibernate.ddl-auto=create-drop
-spring.jpa.show-sql=true
-spring.jpa.properties.hibernate.format_sql=true
-
-# H2 Console (solo para desarrollo)
-spring.h2.console.enabled=true
-spring.h2.console.path=/h2-console
-
-# Logging
-logging.level.org.hibernate.SQL=DEBUG
-logging.level.org.hibernate.type.descriptor.sql.BasicBinder=TRACE
-```
-
-#### 1.6.2.3. Configuración de Test (application-test.properties)
-
-```properties
-# Configuración específica para tests
-spring.application.name=jpa-testcontainers-tutorial-test
-
-# Valor por defecto H2 para tests (se puede sobrescribir dinámicamente por TestContainers)
-spring.datasource.url=jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
-spring.datasource.driverClassName=org.h2.Driver
-spring.datasource.username=sa
-spring.datasource.password=
-
-# JPA/Hibernate para tests
-spring.jpa.hibernate.ddl-auto=create-drop
-spring.jpa.show-sql=true
-spring.jpa.properties.hibernate.format_sql=true
-spring.jpa.defer-datasource-initialization=true
-
-# Inicialización de datos
-spring.sql.init.mode=always
-spring.sql.init.data-locations=classpath:data-test.sql
-
-# Logging para tests
-logging.level.org.hibernate.SQL=DEBUG
-logging.level.org.hibernate.type.descriptor.sql.BasicBinder=TRACE
-logging.level.org.testcontainers=INFO
-logging.level.com.github.dockerjava=WARN
-```
-
-
-#### 1.6.2.4. Entidad Usuario
-
-```java
-@Entity
-@Table(name = "usuarios")
-public class Usuario {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-
-    @NotBlank(message = "El nombre no puede estar vacío")
-    @Column(nullable = false)
-    private String nombre;
-
-    @Email(message = "Email debe tener formato válido")
-    @NotBlank(message = "El email no puede estar vacío")
-    @Column(nullable = false, unique = true)
-    private String email;
-
-    @Column(name = "fecha_creacion", nullable = false)
-    private LocalDateTime fechaCreacion;
-
-    @Column(name = "activo", nullable = false)
-    private boolean activo = true;
-
-    public Usuario() {
-        this.fechaCreacion = LocalDateTime.now();
-    }
-
-    public Usuario(String nombre, String email) {
-        this.nombre = nombre;
-        this.email = email;
-        this.activo = true;
-        this.fechaCreacion = LocalDateTime.now();
-    }
-
-    public Usuario(String nombre, String email, boolean activo) {
-        this.nombre = nombre;
-        this.email = email;
-        this.activo = activo;
-        this.fechaCreacion = LocalDateTime.now();
-    }
-
-    @PrePersist
-    protected void onCreate() {
-        if (this.fechaCreacion == null) {
-            this.fechaCreacion = LocalDateTime.now();
-        }
-    }
-
-    // Getters y setters
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
-
-    public String getNombre() { return nombre; }
-    public void setNombre(String nombre) { this.nombre = nombre; }
-
-    public String getEmail() { return email; }
-    public void setEmail(String email) { this.email = email; }
-
-    public LocalDateTime getFechaCreacion() { return fechaCreacion; }
-    public void setFechaCreacion(LocalDateTime fechaCreacion) { this.fechaCreacion = fechaCreacion; }
-
-    public boolean isActivo() { return activo; }
-    public void setActivo(boolean activo) { this.activo = activo; }
-
-    @Override
-    public String toString() {
-        return "Usuario{" +
-                "id=" + id +
-                ", nombre='" + nombre + '\'' +
-                ", email='" + email + '\'' +
-                ", fechaCreacion=" + fechaCreacion +
-                ", activo=" + activo +
-                '}';
-    }
-}
-```
-
-#### 1.6.2.5. Repositorio de Usuario
-
-```java
-public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
-
-    // Métodos derivados
-    Optional<Usuario> findByEmail(String email);
-
-    List<Usuario> findByNombreContainingIgnoreCase(String nombre);
-
-    List<Usuario> findByActivoTrue();
-
-    List<Usuario> findByFechaCreacionBetween(LocalDateTime inicio, LocalDateTime fin);
-
-    boolean existsByEmail(String email);
-
-    long countByActivoTrue();
-
-    // Consultas personalizadas JPQL
-    @Query("SELECT u FROM Usuario u WHERE u.nombre LIKE %:nombre% AND u.activo = true")
-    List<Usuario> buscarUsuariosActivosPorNombre(@Param("nombre") String nombre);
-
-    @Query("SELECT u FROM Usuario u WHERE u.fechaCreacion >= :fecha ORDER BY u.fechaCreacion DESC")
-    List<Usuario> buscarUsuariosDesde(@Param("fecha") LocalDateTime fecha);
-
-    // Consulta nativa (asegúrate del nombre de la tabla)
-    @Query(value = "SELECT * FROM usuarios WHERE email LIKE ?1", nativeQuery = true)
-    List<Usuario> buscarPorEmailConPatron(String patron);
-}
-```
-
-
-#### 1.6.2.6. Clase Base para Tests de Repositorio
-
-```java
-/**
- * Clase base para tests de repositorio con TestContainers.
- * Si prefieres usar H2 en memoria para tests sin Docker, no extiendas esta clase
- * y usa @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY).
- */
-@DataJpaTest
-@Testcontainers
-@ActiveProfiles("test")
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-public abstract class BaseRepositoryTest {
-
-    @Container
-    public static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine")
-            .withDatabaseName("testdb")
-            .withUsername("test")
-            .withPassword("test")
-            .withReuse(true); // Para reutilizar entre ejecuciones (configura TESTCONTAINERS_REUSE=true si lo usas)
-
-    @DynamicPropertySource
-    static void configureProperties(DynamicPropertyRegistry registry) {
-        // Estas propiedades sobrescriben application-test.properties en tiempo de ejecución
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
-        registry.add("spring.jpa.database-platform", () -> "org.hibernate.dialect.PostgreSQLDialect");
-    }
-}
-```
-
-#### 1.6.2.7. Tests Completos del Repositorio
-
-```java
-@DisplayName("Tests del Repositorio de Usuario")
-class UsuarioRepositoryTest extends BaseRepositoryTest {
-
-    @Autowired
-    private UsuarioRepository usuarioRepository;
-
-    @BeforeEach
-    void setUp() {
-        usuarioRepository.deleteAll();
-    }
-
-    @Nested
-    @DisplayName("Operaciones CRUD básicas")
-    class OperacionesCrud {
-
-        @Test
-        @DisplayName("Debería guardar y recuperar un usuario")
-        void deberiaGuardarYRecuperarUsuario() {
-            Usuario usuario = new Usuario("Juan Pérez", "juan@example.com");
-            Usuario guardado = usuarioRepository.save(usuario);
-
-            Optional<Usuario> encontrado = usuarioRepository.findById(guardado.getId());
-            Assertions.assertThat(encontrado).isPresent();
-            Assertions.assertThat(encontrado.get().getNombre()).isEqualTo("Juan Pérez");
-            Assertions.assertThat(encontrado.get().getEmail()).isEqualTo("juan@example.com");
-            Assertions.assertThat(encontrado.get().isActivo()).isTrue();
-            Assertions.assertThat(encontrado.get().getFechaCreacion()).isNotNull();
-        }
-
-        @Test
-        @DisplayName("Debería fallar al guardar usuario con email duplicado")
-        void deberiaFallarConEmailDuplicado() {
-            Usuario u1 = new Usuario("Usuario 1", "duplicado@example.com");
-            Usuario u2 = new Usuario("Usuario 2", "duplicado@example.com");
-
-            usuarioRepository.saveAndFlush(u1);
-            Assertions.assertThatThrownBy(() -> {
-                usuarioRepository.saveAndFlush(u2);
-            }).isInstanceOf(DataIntegrityViolationException.class);
-        }
-
-        @Test
-        @DisplayName("Debería eliminar un usuario correctamente")
-        void deberiaEliminarUsuario() {
-            Usuario u = usuarioRepository.save(new Usuario("Para Eliminar", "eliminar@example.com"));
-            Long id = u.getId();
-            usuarioRepository.deleteById(id);
-            Assertions.assertThat(usuarioRepository.findById(id)).isEmpty();
-        }
-
-        @Test
-        @DisplayName("Debería actualizar un usuario existente")
-        void deberiaActualizarUsuario() {
-            Usuario u = usuarioRepository.save(new Usuario("Nombre Original", "original@example.com"));
-            u.setNombre("Nombre Actualizado");
-            Usuario actualizado = usuarioRepository.save(u);
-            Assertions.assertThat(actualizado.getNombre()).isEqualTo("Nombre Actualizado");
-            Assertions.assertThat(usuarioRepository.findById(u.getId()).get().getNombre()).isEqualTo("Nombre Actualizado");
-        }
-    }
-
-    @Nested
-    @DisplayName("Consultas por email")
-    class ConsultasPorEmail {
-
-        @Test
-        @DisplayName("Debería encontrar usuario por email")
-        void deberiaEncontrarUsuarioPorEmail() {
-            usuarioRepository.save(new Usuario("María García", "maria@example.com"));
-
-            Optional<Usuario> maybe = usuarioRepository.findByEmail("maria@example.com");
-            Assertions.assertThat(maybe).isPresent();
-            Assertions.assertThat(maybe.get().getNombre()).isEqualTo("María García");
-        }
-
-        @Test
-        @DisplayName("Debería retornar vacío cuando el email no existe")
-        void deberiaRetornarNullCuandoEmailNoExiste() {
-            Optional<Usuario> maybe = usuarioRepository.findByEmail("noexiste@example.com");
-            Assertions.assertThat(maybe).isEmpty();
-        }
-
-        @Test
-        @DisplayName("Debería verificar si existe un email")
-        void deberiaVerificarSiExisteEmail() {
-            usuarioRepository.save(new Usuario("Existente", "existe@example.com"));
-            Assertions.assertThat(usuarioRepository.existsByEmail("existe@example.com")).isTrue();
-            Assertions.assertThat(usuarioRepository.existsByEmail("noexiste@example.com")).isFalse();
-        }
-    }
-
-    @Nested
-    @DisplayName("Búsquedas por nombre")
-    class BusquedasPorNombre {
-
-        @BeforeEach
-        void prepararDatos() {
-            usuarioRepository.saveAll(List.of(
-                    new Usuario("Juan Pérez", "juan1@example.com"),
-                    new Usuario("Juana García", "juana@example.com"),
-                    new Usuario("Pedro López", "pedro@example.com"),
-                    new Usuario("Ana Martín", "ana@example.com")
-            ));
-        }
-
-        @Test
-        @DisplayName("Debería encontrar usuarios por nombre conteniendo texto (ignore case)")
-        void deberiaEncontrarUsuariosPorNombreConteniendo() {
-            List<Usuario> usuarios = usuarioRepository.findByNombreContainingIgnoreCase("juan");
-            Assertions.assertThat(usuarios).hasSize(2);
-            Assertions.assertThat(usuarios.stream().map(Usuario::getNombre).toList())
-                    .containsExactlyInAnyOrder("Juan Pérez", "Juana García");
-        }
-
-        @Test
-        @DisplayName("Debería buscar usuarios activos por nombre con consulta personalizada")
-        void deberiaBuscarUsuariosActivosPorNombre() {
-            List<Usuario> usuarios = usuarioRepository.buscarUsuariosActivosPorNombre("Juan");
-            // En los datos de preparación sólo existe "Juan Pérez" activo
-            Assertions.assertThat(usuarios).hasSize(1);
-            Assertions.assertThat(usuarios.get(0).getNombre()).isEqualTo("Juan Pérez");
-        }
-    }
-
-    @Nested
-    @DisplayName("Filtros por estado y fecha")
-    class FiltrosPorEstadoYFecha {
-
-        @Test
-        @DisplayName("Debería encontrar solo usuarios activos")
-        void deberiaEncontrarSoloUsuariosActivos() {
-            usuarioRepository.saveAll(List.of(
-                    new Usuario("Activo 1", "activo1@example.com", true),
-                    new Usuario("Activo 2", "activo2@example.com", true),
-                    new Usuario("Inactivo", "inactivo@example.com", false)
-            ));
-
-            List<Usuario> activos = usuarioRepository.findByActivoTrue();
-            Assertions.assertThat(activos).hasSize(2);
-            Assertions.assertThat(activos.stream().allMatch(Usuario::isActivo)).isTrue();
-        }
-
-        @Test
-        @DisplayName("Debería contar usuarios activos")
-        void deberiaContarUsuariosActivos() {
-            usuarioRepository.saveAll(List.of(
-                    new Usuario("Activo 1", "activo1@example.com", true),
-                    new Usuario("Activo 2", "activo2@example.com", true),
-                    new Usuario("Inactivo", "inactivo@example.com", false)
-            ));
-            long conteo = usuarioRepository.countByActivoTrue();
-            Assertions.assertThat(conteo).isEqualTo(2);
-        }
-
-        @Test
-        @DisplayName("Debería encontrar usuarios por rango de fechas")
-        void deberiaEncontrarUsuariosPorRangoFechas() {
-            LocalDateTime inicio = LocalDateTime.now().minusDays(1);
-            LocalDateTime fin = LocalDateTime.now().plusDays(1);
-            usuarioRepository.save(new Usuario("Usuario Reciente", "reciente@example.com"));
-
-            List<Usuario> encontrados = usuarioRepository.findByFechaCreacionBetween(inicio, fin);
-            Assertions.assertThat(encontrados).hasSize(1);
-            Assertions.assertThat(encontrados.get(0).getNombre()).isEqualTo("Usuario Reciente");
-        }
-    }
-
-    @Nested
-    @DisplayName("Consultas personalizadas")
-    class ConsultasPersonalizadas {
-
-        @Test
-        @DisplayName("Debería buscar usuarios desde una fecha específica")
-        void deberiaBuscarUsuariosDesdeUnaFecha() {
-            LocalDateTime fechaLimite = LocalDateTime.now().minusHours(1);
-            usuarioRepository.save(new Usuario("Usuario Nuevo", "nuevo@example.com"));
-
-            List<Usuario> usuarios = usuarioRepository.buscarUsuariosDesde(fechaLimite);
-            Assertions.assertThat(usuarios).hasSize(1);
-            Assertions.assertThat(usuarios.get(0).getNombre()).isEqualTo("Usuario Nuevo");
-        }
-
-        @Test
-        @DisplayName("Debería buscar por patrón de email con consulta nativa")
-        void deberiaBuscarPorPatronEmailConConsultaNativa() {
-            usuarioRepository.saveAll(List.of(
-                    new Usuario("Gmail User", "usuario@gmail.com"),
-                    new Usuario("Yahoo User", "usuario@yahoo.com"),
-                    new Usuario("Example User", "usuario@example.com")
-            ));
-
-            List<Usuario> gmail = usuarioRepository.buscarPorEmailConPatron("%gmail.com%");
-            Assertions.assertThat(gmail).hasSize(1);
-            Assertions.assertThat(gmail.get(0).getEmail()).contains("gmail.com");
-        }
-    }
-
-    @Nested
-    @DisplayName("Tests de rendimiento y volumen")
-    class TestsRendimientoVolumen {
-
-        @Test
-        @DisplayName("Debería manejar múltiples usuarios eficientemente")
-        void deberiaManejarMultiplesUsuarios() {
-            List<Usuario> usuarios = java.util.stream.IntStream.rangeClosed(1, 100)
-                    .mapToObj(i -> new Usuario("Usuario " + i, "usuario" + i + "@example.com"))
-                    .toList();
-
-            long inicio = System.currentTimeMillis();
-            usuarioRepository.saveAll(usuarios);
-            long tiempoGuardado = System.currentTimeMillis() - inicio;
-
-            long inicioConsulta = System.currentTimeMillis();
-            List<Usuario> recuperados = usuarioRepository.findAll();
-            long tiempoConsulta = System.currentTimeMillis() - inicioConsulta;
-
-            Assertions.assertThat(recuperados).hasSize(100);
-            System.out.println("Tiempo de guardado: " + tiempoGuardado + "ms");
-            System.out.println("Tiempo de consulta: " + tiempoConsulta + "ms");
-
-            Assertions.assertThat(tiempoGuardado).isLessThan(5000);
-            Assertions.assertThat(tiempoConsulta).isLessThan(5000);
-        }
-    }
-}
-```
-
-#### 1.6.2.8. Datos de Prueba SQL (/src/test/resources/data-test.sql)
-
-```sql
--- Datos iniciales para algunos tests específicos
-INSERT INTO usuarios (nombre, email, fecha_creacion, activo) VALUES 
-('Admin Inicial', 'admin@test.com', CURRENT_TIMESTAMP, true),
-('Usuario Inicial', 'user@test.com', CURRENT_TIMESTAMP, true),
-('Usuario Inactivo', 'inactivo@test.com', CURRENT_TIMESTAMP, false);
-```
-
-#### 1.6.2.9. Archivo de Configuración Docker Compose (Opcional)
-
-```yaml name=docker-compose.test.yml
-version: '3.8'
-services:
-  postgres-test:
-    image: postgres:15-alpine
-    container_name: postgres-test-container
-    environment:
-      POSTGRES_DB: testdb
-      POSTGRES_USER: test
-      POSTGRES_PASSWORD: test
-    ports:
-      - "5433:5432"
-    volumes:
-      - postgres_test_data:/var/lib/postgresql/data
-
-volumes:
-  postgres_test_data:
-```
-
-#### 1.6.2.10. Ejecución de Tests
-
-**Comandos Gradle**
-
-```bash
-# Ejecutar todos los tests
-./gradlew test
-
-# Ejecutar solo tests de repositorio
-./gradlew test --tests "*RepositoryTest"
-
-# Ejecutar tests con información detallada
-./gradlew test --info
-
-# Ejecutar tests en modo continuo
-./gradlew test --continuous
-
-# Generar reporte de tests
-./gradlew test jacocoTestReport
-```
-
-
-## 1.7. Proyecto del curso
-Puedes encontrar el proyecto con lo visto hasta este punto en la etiqueta: [v.0.0.2 del repositorio del curso: categorias](https://github.com/joseluisgs/DesarrolloWebEntornosServidor-02-Proyecto-SpringBoot/releases/tag/categorias).
-
-
----
-
-!!! info "Nota de adaptación al curso"
-    Este capítulo es **material de referencia integrado tal cual**. Dos detalles para trabajarlo en clase:
-
-    - **Las dependencias aparecen en Gradle** (`build.gradle.kts`). En este curso usamos **Maven**, y el equivalente es:
-
-        ```xml
-        <dependency>
-          <groupId>org.springframework.boot</groupId>
-          <artifactId>spring-boot-starter-data-jpa</artifactId>
-        </dependency>
-        <dependency>
-          <groupId>com.h2database</groupId>
-          <artifactId>h2</artifactId>
-          <scope>runtime</scope>
-        </dependency>
-        ```
-
-    - **Lo que entra en el examen** está en la [chuleta de la unidad](chuleta.md) y en el [examen práctico](examen.md). Las secciones de `TestContainers`, relaciones N:M, herencia de entidades y embebidas se leen, pero **no se evalúan**.
+!!! info "Qué de este capítulo entra en el examen"
+    | | |
+    |---|---|
+    | **Se da y se evalúa** | La conexión y `ddl-auto` · las entidades y sus identificadores · **la relación 1:N (`@ManyToOne` / `@OneToMany`)** · `LAZY` · el borrado lógico · los repositorios: derivadas, `@Query` con `:nombre` y `@Modifying` |
+    | **Se lee, no se evalúa** | `@OneToOne`, `@ManyToMany`, `@Embedded` y el detalle de cada opción de cascada |
+
+    **Las dependencias de todo el curso van en `pom.xml` (Maven).** En este capítulo ya están escritas así.
+
+    Lo que cae en el examen está resumido en la [chuleta de la unidad](chuleta.md), y la lista completa de anotaciones, en la [referencia del tema 3](03-referencias.md).

@@ -377,7 +377,7 @@ int borradoLogico(@Param("id") Long id);
     @Query(value = "SELECT * FROM funkos WHERE nombre = '" + "..." + "'", nativeQuery = true)
     ```
 
-    Los `:nombre` y los `?1` son **parámetros preparados** en los dos casos. Es exactamente el `PreparedStatement` de la [UT3, E22](../ut3/ejercicios.md), y la inyección SQL funciona igual de bien aquí si lo haces mal.
+    Los `:nombre` son **parámetros preparados**, igual que en JDBC. Es exactamente el `PreparedStatement` de la [UT3, E22](../ut3/ejercicios.md), y la inyección SQL funciona igual de bien aquí si lo haces mal.
 
 !!! warning "`@Modifying` necesita tres cosas"
     1. **`@Modifying`**, o `Not supported for DML operations`.
