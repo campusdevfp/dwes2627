@@ -1,303 +1,24 @@
 # 4. Dos proyectos paso a paso
 
-Los **dos proyectos de la UT4**, migrados a Spring Data JPA. Mismas APIs, una fracción del código, y los dos se arrancan **con H2 en fichero y con PostgreSQL**.
+Dos APIs REST **completas**, desde cero hasta el `.jar`, con **CRUD entero, paginación, ordenación y criterios de búsqueda**.
 
-| | Proyecto | Entidades | Lo nuevo |
-|:-:|---|:-:|---|
-| **A** | [Funkos y categorías](#proyecto-a-funkos-y-categorias) | 2 | Entidades, relación 1:N, repositorios sin cuerpo, borrado lógico y **paginación con criterios** |
-| **B** | [La tienda](#proyecto-b-la-tienda) | 2 | El N+1 medido, la transacción de dos entidades, `@Version` y **paginación con `@EntityGraph`** |
+| | Proyecto | Entidades | Relaciones | Lo que añade |
+|:-:|---|:-:|---|---|
+| **A** | [Funkos](#proyecto-a-funkos) | 2 | **Una 1:N**: categoría → funkos | Las capas con JPA, paginación, ordenación y tres filtros |
+| **B** | [Discos](#proyecto-b-discos) | 3 | **Dos 1:N**: artista → discos, sello → discos | Dos relaciones a la vez, `@EntityGraph` doble y cuatro filtros |
 
-| | Los dos, con los dos motores |
-|---|---|
-| **H2 en fichero** | Por defecto. Nada que instalar |
-| **PostgreSQL** | `docker compose up -d` y `SPRING_PROFILES_ACTIVE=postgres`. [Cómo](#la-alternativa-postgresql) |
+**Los dos se arrancan con H2 en fichero y con PostgreSQL**, sin cambiar una línea de Java.
 
-!!! success "Lo primero que vas a hacer"
-    Borrar `FunkosRepositoryJdbc` y `FunkoRowMapper` de la [UT4](../ut4/05-proyectos.md) y poner en su lugar una interfaz **sin cuerpo**.
+!!! info "Cómo se trabaja"
+    No se lee: **se teclea**. Cada paso deja el proyecto arrancando, y acaba diciendo qué comprobar.
 
-    | | Líneas del repositorio |
-    |---|:-:|
-    | UT3 · JDBC a mano | ~120 |
-    | UT4 · `JdbcClient` + `RowMapper` | ~95 |
-    | **UT5 · Spring Data JPA** | **0** |
-
-    Y comprobar que **el controlador, el servicio, los DTOs y el manejador de errores no se tocan**.
+    `git commit` al final de cada paso, que es la única forma de volver atrás cuando el paso 9 rompe algo del paso 4.
 
 ---
 
-## Lo que comparten los dos proyectos
+# Proyecto A · Funkos
 
-### Las dependencias
-
-```xml title="pom.xml — los cambios respecto a la UT4"
-<!-- FUERA: lo trae data-jpa dentro -->
-<!-- spring-boot-starter-jdbc -->
-
-<!-- DENTRO -->
-<dependency>
-  <groupId>org.springframework.boot</groupId>
-  <artifactId>spring-boot-starter-data-jpa</artifactId>
-</dependency>
-
-<!-- Se queda igual -->
-<dependency>
-  <groupId>com.h2database</groupId>
-  <artifactId>h2</artifactId>
-  <scope>runtime</scope>
-</dependency>
-
-<!-- NUEVO: el otro motor. Conviven sin problema -->
-<dependency>
-  <groupId>org.postgresql</groupId>
-  <artifactId>postgresql</artifactId>
-  <scope>runtime</scope>
-</dependency>
-```
-
-!!! success "Los dos motores a la vez, y sin `if` en ningún sitio"
-    **Los dos proyectos se hacen con H2 en fichero y se arrancan también contra PostgreSQL**, cambiando una variable de entorno. Ni una línea de Java cambia.
-
-    Eso es lo que compra el ORM, y es el experimento más convincente de la unidad: el mismo código, dos motores distintos.
-
-!!! info "Quién es quién"
-    - **JPA** es la **especificación**: un estándar de Java, solo interfaces y anotaciones.
-    - **Hibernate** es la **implementación** que Spring Boot trae. **Es quien escribe el SQL** que en la UT4 escribías tú.
-    - **Spring Data JPA** es una capa encima que **genera los repositorios** a partir del nombre de los métodos.
-
-    Cuando en el log sale `Hibernate: select …`, es el de en medio trabajando. Y ese SQL es el que escribiste a mano en la UT4: compáralos.
-
-### La configuración
-
-```properties title="application.properties"
-spring.application.name=funkos-api
-
-server.port=${PORT:8080}
-api.path=/api
-api.version=v1
-
-### H2 en FICHERO
-spring.datasource.url=${DB_URL:jdbc:h2:file:./datos/funkos;AUTO_SERVER=TRUE}
-spring.datasource.username=${DB_USER:sa}
-spring.datasource.password=${DB_PASSWORD:}
-
-### Lo IMPORTANTE de este fichero
-spring.jpa.open-in-view=false
-
-spring.h2.console.enabled=true
-spring.h2.console.path=/h2-console
-
-server.error.include-message=always
-server.error.include-binding-errors=always
-server.error.include-stacktrace=never
-
-logging.level.es.iesx=DEBUG
-spring.profiles.active=${SPRING_PROFILES_ACTIVE:dev}
-```
-
-=== "dev"
-
-    ```properties title="application-dev.properties"
-    spring.jpa.hibernate.ddl-auto=update
-    spring.jpa.show-sql=true
-    spring.jpa.properties.hibernate.format_sql=true
-
-    spring.jpa.defer-datasource-initialization=true
-    spring.sql.init.mode=always
-    spring.sql.init.data-locations=classpath:data.sql
-    ```
-
-=== "prod"
-
-    ```properties title="application-prod.properties"
-    spring.jpa.hibernate.ddl-auto=validate
-    spring.jpa.show-sql=false
-    spring.sql.init.mode=never
-    spring.h2.console.enabled=false
-
-    logging.level.root=WARN
-    server.error.include-message=never
-    server.error.include-stacktrace=never
-    ```
-
-=== "test"
-
-    ```properties title="src/test/resources/application-test.properties"
-    spring.datasource.url=jdbc:h2:mem:test;DB_CLOSE_DELAY=-1
-    spring.jpa.hibernate.ddl-auto=create-drop
-    spring.jpa.defer-datasource-initialization=true
-    spring.sql.init.mode=always
-    logging.level.root=WARN
-    ```
-
-### La alternativa: PostgreSQL
-
-**H2 en fichero sirve para desarrollar; PostgreSQL es lo que hay en producción.** Los dos proyectos se arrancan contra los dos, y la única diferencia es el perfil.
-
-=== "1 · Levantar el servidor"
-
-    ```yaml title="compose.yaml — en la raíz del proyecto"
-    services:
-      postgres:
-        image: postgres:17-alpine
-        container_name: dwes-postgres
-        environment:
-          POSTGRES_DB: funkos
-          POSTGRES_USER: dwes
-          POSTGRES_PASSWORD: dwes2026
-        ports:
-          - "5432:5432"
-        volumes:
-          - postgres-datos:/var/lib/postgresql/data
-        healthcheck:
-          test: ["CMD-SHELL", "pg_isready -U dwes -d funkos"]
-          interval: 5s
-          retries: 5
-
-    volumes:
-      postgres-datos:
-    ```
-
-    ```bash
-    docker compose up -d
-    docker compose ps                     # healthy
-    docker compose logs -f postgres       # si algo no arranca
-    ```
-
-    !!! info "El `volumes` es lo que hace que los datos persistan"
-        Sin él, `docker compose down` se lleva la base entera. Con él, los datos sobreviven a parar y levantar el contenedor — igual que el fichero de H2.
-
-=== "2 · El perfil"
-
-    ```properties title="application-postgres.properties"
-    spring.datasource.url=${DB_URL:jdbc:postgresql://localhost:5432/funkos}
-    spring.datasource.username=${DB_USER:dwes}
-    spring.datasource.password=${DB_PASSWORD:dwes2026}
-    spring.datasource.driver-class-name=org.postgresql.Driver
-
-    spring.jpa.hibernate.ddl-auto=update
-    spring.jpa.show-sql=true
-    spring.jpa.properties.hibernate.format_sql=true
-
-    # Las tablas las crea Hibernate; los datos, data.sql
-    spring.jpa.defer-datasource-initialization=true
-    spring.sql.init.mode=always
-
-    # La consola de H2 no existe aquí
-    spring.h2.console.enabled=false
-    ```
-
-=== "3 · Arrancar"
-
-    ```bash
-    # Con H2 en fichero (lo de siempre)
-    ./mvnw spring-boot:run
-
-    # Con PostgreSQL
-    SPRING_PROFILES_ACTIVE=postgres ./mvnw spring-boot:run
-    ```
-
-    ```bash
-    # Y el .jar, igual
-    java -jar target/funkos-api-0.0.1-SNAPSHOT.jar --spring.profiles.active=postgres
-    ```
-
-    En IntelliJ: **Run → Edit Configurations → Active profiles: `postgres`**, o la variable de entorno `SPRING_PROFILES_ACTIVE=postgres`.
-
-=== "4 · Mirar los datos"
-
-    ```bash
-    docker compose exec postgres psql -U dwes -d funkos
-
-    \dt                              -- las tablas que ha creado Hibernate
-    \d funkos                        -- el detalle de una
-    SELECT * FROM funkos LIMIT 5;
-    \q
-    ```
-
-    **Fíjate en lo que ha creado Hibernate:** los tipos, los índices y la clave ajena con el nombre que le pusiste en `@ForeignKey`. Eso es el `schema.sql` que no has escrito.
-
-!!! success "Lo que de verdad cambia entre los dos motores"
-    | | H2 en fichero | PostgreSQL |
-    |---|---|---|
-    | **El Java** | — | **Ni una línea** |
-    | Dónde viven los datos | `./datos/funkos.mv.db` | En el contenedor, en un *volume* |
-    | Arrancar | Nada: va dentro de la aplicación | `docker compose up -d` |
-    | Mirar los datos | `/h2-console` | `psql` o cualquier cliente SQL |
-    | `BIGINT AUTO_INCREMENT` | Así se llama | **`BIGSERIAL`** |
-    | `TIMESTAMP` | Así se llama | `timestamp(6) without time zone` |
-    | Mayúsculas en los nombres | Las convierte a mayúsculas | **Las convierte a minúsculas** |
-    | `MERGE … KEY(id)` del `data.sql` | Funciona | **No existe**: hace falta otra sentencia |
-
-    **Las dos últimas filas son las que dan guerra**, y son el motivo de este apartado: el ORM te abstrae del SQL que genera Hibernate, **pero no del SQL que escribes tú**.
-
-!!! danger "El `data.sql` sí hay que tocarlo"
-    `MERGE INTO … KEY(id)` es de H2. El equivalente de PostgreSQL es:
-
-    ```sql title="data-postgres.sql"
-    INSERT INTO categorias (id, nombre, is_deleted, created_at, updated_at) VALUES
-      (1, 'DISNEY', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-      (2, 'MARVEL', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-    ON CONFLICT (id) DO NOTHING;
-
-    -- Y poner la secuencia en su sitio, o el primer INSERT por la API choca
-    SELECT setval('categorias_id_seq', (SELECT COALESCE(MAX(id), 0) + 1 FROM categorias), false);
-    ```
-
-    ```properties title="application-postgres.properties"
-    spring.sql.init.data-locations=classpath:data-postgres.sql
-    ```
-
-    | | H2 | PostgreSQL |
-    |---|---|---|
-    | Insertar sin duplicar | `MERGE … KEY(id)` | `INSERT … ON CONFLICT (id) DO NOTHING` |
-    | Recolocar el contador | `ALTER TABLE … ALTER COLUMN id RESTART WITH 7` | `SELECT setval('tabla_id_seq', …)` |
-
-    **Sin el `setval`, el primer `POST` de la API falla** con `duplicate key value violates unique constraint`: la secuencia sigue en 1 y los ids 1 a 6 ya están ocupados. Es el error más desconcertante del cambio de motor, y ahora ya sabes de dónde viene.
-
-!!! warning "`ddl-auto=update` sigue sin saber renombrar, y en PostgreSQL duele más"
-    En H2 borras el fichero `./datos/` y vuelves a empezar. Aquí:
-
-    ```bash
-    docker compose down -v      # el -v borra el volume, y con él los datos
-    docker compose up -d
-    ```
-
-    **Y en producción eso no se puede hacer.** Por eso `prod` lleva `validate` y las migraciones se hacen con una herramienta (Flyway o Liquibase), que no entra en esta unidad pero es el siguiente paso natural.
-
-### Las opciones de `ddl-auto`, y cuál elegir
-
-| Valor | Qué hace | Dónde |
-|---|---|---|
-| `none` | Nada | Producción con migraciones |
-| `validate` | **Comprueba** el esquema; si no cuadra, **no arranca** | **prod** |
-| `update` | Añade lo que falta, **nunca borra** | **dev** |
-| `create` | Borra y crea al arrancar | — |
-| `create-drop` | Borra y crea al arrancar, y borra al parar | **test** |
-
-!!! danger "`update` en `dev`, no `create-drop`"
-    La base de datos es un **fichero** y la gracia es que los datos persistan. `create-drop` los tiraría en cada reinicio.
-
-    El perfil `test` sí usa `create-drop`, porque allí la base es `mem:` y se quiere limpia en cada arranque.
-
-    Y el límite de `update`: **no sabe renombrar ni borrar**. Si cambias un campo de nombre, crea la columna nueva y **deja la vieja con los datos dentro**. Para producción, `validate` y migraciones.
-
-!!! danger "`spring.jpa.open-in-view=false` — ponlo y no lo quites"
-    Viene **activado**, y Spring Boot lo avisa al arrancar:
-
-    ```
-    WARN  JpaBaseConfiguration : spring.jpa.open-in-view is enabled by default.
-    ```
-
-    Mantiene la sesión de Hibernate abierta **durante toda la petición**, incluida la serialización del JSON. Eso **esconde** los `LazyInitializationException` lanzando consultas desde el serializador, donde no las controlas.
-
-    Apagándolo, el error **salta en desarrollo** y lo arreglas donde toca: en el mapeador.
-
-!!! warning "`defer-datasource-initialization=true` si usas `data.sql`"
-    Sin esa línea, Spring ejecuta `data.sql` **antes** de que Hibernate cree las tablas, y falla con `Table "FUNKOS" not found`. El mensaje no da ninguna pista de la causa.
-
----
-
-# Proyecto A · Funkos y categorías
+Una API de funkos agrupados por categoría.
 
 ```
 GET    /api/v1/funkos          ?page= &size= &sort= &categoria= &nombre= &precioMax=
@@ -307,19 +28,210 @@ PUT    /api/v1/funkos/{id}
 PATCH  /api/v1/funkos/{id}
 DELETE /api/v1/funkos/{id}     ← borrado lógico
 
-GET    /api/v1/categorias      CRUD
-GET    /api/v1/categorias/{id}/funkos
+GET    /api/v1/categorias      ?page= &size= &sort=
+GET    /api/v1/categorias/{id}
+POST   /api/v1/categorias
+DELETE /api/v1/categorias/{id}
 ```
 
-## Paso 1 · Las entidades
+| Paso | Qué se hace |
+|:-:|---|
+| **1** | Crear el proyecto y los paquetes |
+| **2** | La configuración: H2 y PostgreSQL |
+| **3** | **Las entidades y la relación 1:N** |
+| **4** | Los datos de prueba |
+| **5** | **Los repositorios** |
+| **6** | Los DTOs |
+| **7** | Los mapeadores |
+| **8** | Las excepciones y el manejador de errores |
+| **9** | **El servicio: el CRUD completo** |
+| **10** | El controlador |
+| **11** | **Paginación, ordenación y criterios** |
+| **12** | Probarlo todo |
+| **13** | Con PostgreSQL, y el `.jar` |
 
-Aquí el modelo **deja de ser un `record`**: Hibernate construye las entidades por reflexión y necesita un constructor sin argumentos.
+---
+
+## Paso 1 · Crear el proyecto y los paquetes
+
+```bash
+curl https://start.spring.io/starter.zip \
+  -d dependencies=web,validation,data-jpa,h2,postgresql,devtools \
+  -d type=maven-project \
+  -d javaVersion=25 \
+  -d bootVersion=3.5.6 \
+  -d groupId=es.iesx \
+  -d artifactId=funkos-api \
+  -d packageName=es.iesx.funkos \
+  -d name=funkos-api \
+  -o funkos-api.zip
+
+unzip funkos-api.zip -d funkos-api && cd funkos-api
+./mvnw spring-boot:run
+```
+
+**Los paquetes, por capas y por recurso:**
+
+```
+src/main/java/es/iesx/funkos/
+├── FunkosApiApplication.java
+├── common/
+│   └── GlobalExceptionHandler.java
+├── categorias/
+│   ├── controllers/   dto/   exceptions/
+│   ├── mappers/       models/
+│   ├── repositories/  services/
+└── funkos/
+    ├── controllers/   dto/   exceptions/
+    ├── mappers/       models/
+    ├── repositories/  services/
+```
+
+!!! success "Comprueba el paso 1"
+    `./mvnw spring-boot:run` arranca y en el log aparece `Tomcat started on port 8080`.
+
+---
+
+## Paso 2 · La configuración
+
+```properties title="src/main/resources/application.properties"
+spring.application.name=funkos-api
+
+server.port=${PORT:8080}
+api.path=/api
+api.version=v1
+
+### El perfil por defecto
+spring.profiles.active=${SPRING_PROFILES_ACTIVE:dev}
+
+### Lo IMPORTANTE de este fichero
+spring.jpa.open-in-view=false
+
+### Errores legibles mientras desarrollamos
+server.error.include-message=always
+server.error.include-binding-errors=always
+server.error.include-stacktrace=never
+
+logging.level.es.iesx=DEBUG
+```
+
+=== "dev · H2 en fichero"
+
+    ```properties title="application-dev.properties"
+    spring.datasource.url=jdbc:h2:file:./datos/funkos;AUTO_SERVER=TRUE
+    spring.datasource.username=sa
+    spring.datasource.password=
+
+    spring.jpa.hibernate.ddl-auto=update
+    spring.jpa.show-sql=true
+    spring.jpa.properties.hibernate.format_sql=true
+
+    spring.jpa.defer-datasource-initialization=true
+    spring.sql.init.mode=always
+    spring.sql.init.data-locations=classpath:data.sql
+
+    spring.h2.console.enabled=true
+    spring.h2.console.path=/h2-console
+    ```
+
+=== "postgres"
+
+    ```properties title="application-postgres.properties"
+    spring.datasource.url=${DB_URL:jdbc:postgresql://localhost:5432/funkos}
+    spring.datasource.username=${DB_USER:dwes}
+    spring.datasource.password=${DB_PASSWORD:dwes2026}
+
+    spring.jpa.hibernate.ddl-auto=update
+    spring.jpa.show-sql=true
+    spring.jpa.properties.hibernate.format_sql=true
+
+    spring.jpa.defer-datasource-initialization=true
+    spring.sql.init.mode=always
+    spring.sql.init.data-locations=classpath:data-postgres.sql
+
+    spring.h2.console.enabled=false
+    ```
+
+=== "prod"
+
+    ```properties title="application-prod.properties"
+    spring.datasource.url=${DB_URL}
+    spring.datasource.username=${DB_USER}
+    spring.datasource.password=${DB_PASSWORD}
+
+    spring.jpa.hibernate.ddl-auto=validate
+    spring.jpa.show-sql=false
+    spring.sql.init.mode=never
+    spring.h2.console.enabled=false
+
+    logging.level.root=WARN
+    server.error.include-message=never
+    ```
+
+```yaml title="compose.yaml — para la parte de PostgreSQL"
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: funkos-postgres
+    environment:
+      POSTGRES_DB: funkos
+      POSTGRES_USER: dwes
+      POSTGRES_PASSWORD: dwes2026
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dwes -d funkos"]
+      interval: 5s
+      retries: 5
+
+volumes:
+  postgres-datos:
+```
+
+!!! danger "Las cuatro líneas que más duelen si faltan"
+    | Línea | Si no está |
+    |---|---|
+    | `spring.jpa.open-in-view=false` | Los errores de carga perezosa **se esconden** hasta producción |
+    | `defer-datasource-initialization=true` | `data.sql` se ejecuta antes de crear las tablas: `Table "FUNKOS" not found` |
+    | `ddl-auto=update` en `dev` | Con `create-drop`, los datos **se borran en cada reinicio** |
+    | `ddl-auto=validate` en `prod` | Hibernate puede cambiar el esquema de producción sin avisar |
+
+!!! success "Comprueba el paso 2"
+    Arranca y abre `http://localhost:8080/h2-console` con la URL `jdbc:h2:file:./datos/funkos`. Todavía no hay tablas: eso es correcto.
+
+---
+
+## Paso 3 · Las entidades y la relación 1:N
+
+**Una categoría tiene muchos funkos. La clave ajena vive en `funkos`.**
+
+```mermaid
+erDiagram
+    CATEGORIAS ||--o{ FUNKOS : "agrupa"
+
+    CATEGORIAS {
+        bigint id PK
+        varchar_50 nombre "UNIQUE"
+    }
+
+    FUNKOS {
+        bigint id PK
+        varchar_100 nombre "UNIQUE"
+        decimal precio
+        int cantidad
+        bigint categoria_id FK
+        boolean is_deleted
+        timestamp created_at
+        timestamp updated_at
+    }
+```
 
 ```java title="categorias/models/Categoria.java"
 package es.iesx.funkos.categorias.models;
 
 import jakarta.persistence.*;
-import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "categorias")
@@ -332,34 +244,18 @@ public class Categoria {
     @Column(nullable = false, unique = true, length = 50)
     private String nombre;
 
-    @Column(name = "is_deleted", nullable = false)
-    private boolean deleted = false;
-
-    @Column(name = "created_at", updatable = false)
-    private LocalDateTime createdAt = LocalDateTime.now();
-
-    @Column(name = "updated_at")
-    private LocalDateTime updatedAt = LocalDateTime.now();
-
     /** JPA lo necesita. protected para que no se use desde fuera. */
     protected Categoria() {}
 
-    /** El que usa tu código: solo lo que el cliente decide. */
+    /** El que usa tu codigo. */
     public Categoria(String nombre) {
         this.nombre = nombre;
     }
 
-    @PreUpdate
-    void alActualizar() { this.updatedAt = LocalDateTime.now(); }
+    public Long getId()     { return id; }
+    public String getNombre() { return nombre; }
 
-    public Long getId()                 { return id; }
-    public String getNombre()           { return nombre; }
-    public boolean isDeleted()          { return deleted; }
-    public LocalDateTime getCreatedAt() { return createdAt; }
-    public LocalDateTime getUpdatedAt() { return updatedAt; }
-
-    public void setNombre(String nombre)   { this.nombre = nombre; }
-    public void setDeleted(boolean borrado) { this.deleted = borrado; }
+    public void setNombre(String nombre) { this.nombre = nombre; }
 }
 ```
 
@@ -391,7 +287,7 @@ public class Funko {
     @Column(nullable = false)
     private Integer cantidad;
 
-    /** Lado DUEÑO: la clave ajena vive en esta tabla. */
+    /** LA RELACION. El lado dueño: aqui esta la clave ajena. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "categoria_id", nullable = false,
                 foreignKey = @ForeignKey(name = "fk_funko_categoria"))
@@ -415,6 +311,7 @@ public class Funko {
         this.categoria = categoria;
     }
 
+    /** Hibernate lo llama justo antes de cada UPDATE. */
     @PreUpdate
     void alActualizar() { this.updatedAt = LocalDateTime.now(); }
 
@@ -435,65 +332,44 @@ public class Funko {
 }
 ```
 
-!!! success "Dos constructores y nada más: ni builder ni Lombok"
+!!! success "Las cuatro decisiones de la relación"
+    **1 · `@ManyToOne` en `Funko`, no `@OneToMany` en `Categoria`.** La columna `categoria_id` está en la tabla de los muchos, y la entidad refleja la tabla.
+
+    **2 · `fetch = LAZY`.** El valor por defecto de `@ManyToOne` es `EAGER`: listar 20 funkos traería 20 categorías aunque nadie las mire.
+
+    **3 · `optional = false` y `nullable = false`.** Un funko siempre tiene categoría.
+
+    **4 · Sin `@OneToMany` en `Categoria`.** No hace falta: para contar los funkos de una categoría se pregunta al repositorio de funkos. Menos código y ningún ciclo al serializar.
+
+!!! danger "Dos constructores, y ningún builder"
     | | Para qué |
     |---|---|
-    | `protected Funko() {}` | **Lo necesita Hibernate.** `protected` para que nadie lo use desde fuera |
-    | `Funko(nombre, precio, cantidad, categoria)` | **El que usa tu código.** Solo los campos que decide el cliente |
+    | `protected Funko() {}` | **Lo necesita Hibernate**, que construye por reflexión |
+    | `Funko(nombre, precio, cantidad, categoria)` | **El que usa tu código**: solo los campos que decide el cliente |
 
-    El `id` lo pone la base de datos, `createdAt` y `updatedAt` se inicializan en la declaración, y `deleted` arranca en `false`. **No hacen falta en el constructor.**
-
-    Con cuatro parámetros el constructor se lee sin problema, y para los cambios están los `setters`: dentro de una transacción, un `setter` ya persiste.
-
-!!! danger "Las seis decisiones del modelo, y por qué cada una"
-    **1 · `protected Funko() {}`.** Hibernate construye por reflexión. **Y por esto una entidad no puede ser un `record`**: un `record` es `final` y sus campos inmutables.
-
-    **2 · `fetch = FetchType.LAZY` en el `@ManyToOne`.** El valor por defecto es `EAGER`: listar 20 funkos traería 20 categorías aunque nadie las mire.
-
-    **3 · `@Column(nullable = false, unique = true)`.** Es la red de seguridad para los datos que llegan por otra vía: un `data.sql`, un script.
-
-    **4 · `BigDecimal` con `precision` y `scale`.** Es dinero.
-
-    **5 · `@Column(name = "is_deleted")`.** `deleted` es palabra reservada en algunos motores, y la columna va **indexada** porque **todas** las consultas la filtran.
-
-    **6 · `foreignKey = @ForeignKey(name = …)`.** Sin el nombre, Hibernate genera `FK9s8d7f6a5s4d`, y el día que un error hable de esa restricción no sabrás cuál es.
+    El `id` lo pone la base de datos, las fechas se inicializan en la declaración y `deleted` arranca en `false`. **Y por esto una entidad no puede ser un `record`**: un `record` es `final` y sus campos inmutables.
 
 !!! warning "`equals` y `hashCode`: NO los generes con el IDE"
-    El `equals` que genera IntelliJ compara **todos** los campos. En una entidad eso rompe en cuanto la metes en un `Set`: antes de guardar el `id` es `null`, después no, el `hashCode` cambia y el elemento **se pierde dentro del `HashSet`**.
+    El que genera IntelliJ compara todos los campos. Antes de guardar el `id` es `null`, después no, el `hashCode` cambia, y si la entidad está en un `HashSet` **se pierde dentro**.
 
-    Aquí no hacen falta: trabajamos con `List` y comparamos DTOs, que son `record` y lo traen bien hecho.
+!!! success "Comprueba el paso 3"
+    ```bash
+    ./mvnw spring-boot:run
+    ```
 
-### La relación, en las dos direcciones
+    En el log tienen que salir los `create table`. Y en la consola de H2:
 
-```java title="Categoria.java — añadir el lado inverso (opcional)"
-/** mappedBy: el dueño es el campo "categoria" de Funko. SIN cascade. */
-@OneToMany(mappedBy = "categoria", fetch = FetchType.LAZY)
-private List<Funko> funkos = new ArrayList<>();
-```
+    ```sql
+    SHOW TABLES;                 -- CATEGORIAS y FUNKOS
+    ```
 
-!!! info "¿Hace falta el lado inverso?"
-    **No siempre.** La clave ajena está en `funkos`, así que la relación funciona **solo con el `@ManyToOne`**. El `@OneToMany` es una comodidad para navegar de la categoría a sus funkos desde el código.
+---
 
-    | | Cuándo ponerlo |
-    |---|---|
-    | **Sin `@OneToMany`** | Si para listar los funkos de una categoría vas a consultar el repositorio de funkos. **Es lo que hacemos aquí** |
-    | **Con `@OneToMany`** | Si necesitas `categoria.getFunkos()` dentro de la lógica |
+## Paso 4 · Los datos de prueba
 
-    Y si lo pones: **`mappedBy` es obligatorio**. Sin él, Hibernate crea una tabla intermedia `categorias_funkos` que no quieres, y los datos se escriben en un sitio y se leen de otro **sin ningún error**.
-
-!!! danger "Nunca `cascade = ALL` en el `@OneToMany`"
-    Borrar la categoría `DISNEY` borraría **todos** los funkos de Disney, sin preguntar.
-
-    Lo que queremos es lo contrario: que **no se pueda** borrar una categoría con funkos. Eso es un **409** comprobado en el servicio.
-
-## Paso 2 · Los datos iniciales
-
-```sql title="src/main/resources/data.sql"
-MERGE INTO categorias (id, nombre, is_deleted, created_at, updated_at) KEY(id) VALUES
-  (1, 'DISNEY', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-  (2, 'MARVEL', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-  (3, 'ANIME',  false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-  (4, 'OTROS',  false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+```sql title="src/main/resources/data.sql — H2"
+MERGE INTO categorias (id, nombre) KEY(id) VALUES
+  (1, 'DISNEY'), (2, 'MARVEL'), (3, 'ANIME'), (4, 'OTROS');
 
 MERGE INTO funkos (id, nombre, precio, cantidad, categoria_id,
                    is_deleted, created_at, updated_at) KEY(id) VALUES
@@ -508,9 +384,60 @@ ALTER TABLE categorias ALTER COLUMN id RESTART WITH 5;
 ALTER TABLE funkos     ALTER COLUMN id RESTART WITH 7;
 ```
 
-`MERGE` y `RESTART WITH` por lo mismo que en la UT4: con H2 en fichero, `data.sql` se ejecuta **en cada arranque**.
+```sql title="src/main/resources/data-postgres.sql — PostgreSQL"
+INSERT INTO categorias (id, nombre) VALUES
+  (1, 'DISNEY'), (2, 'MARVEL'), (3, 'ANIME'), (4, 'OTROS')
+ON CONFLICT (id) DO NOTHING;
 
-## Paso 3 · Los repositorios: aquí desaparece el código
+INSERT INTO funkos (id, nombre, precio, cantidad, categoria_id,
+                    is_deleted, created_at, updated_at) VALUES
+  (1, 'Mickey Mouse', 15.99, 10, 1, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (2, 'Stitch',       17.00,  8, 1, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (3, 'Spider-Man',   19.99,  5, 2, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (4, 'Iron Man',     21.50,  2, 2, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (5, 'Goku',         22.50,  3, 3, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (6, 'Naruto',       18.75,  0, 3, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+ON CONFLICT (id) DO NOTHING;
+
+-- Dejar la secuencia donde toca, o el primer POST choca
+SELECT setval('categorias_id_seq', (SELECT COALESCE(MAX(id), 0) + 1 FROM categorias), false);
+SELECT setval('funkos_id_seq',     (SELECT COALESCE(MAX(id), 0) + 1 FROM funkos),     false);
+```
+
+!!! danger "Por qué `MERGE` y `RESTART WITH`"
+    Con H2 en fichero, `data.sql` se ejecuta **en cada arranque**. Con `INSERT` normal, el segundo arranque falla por clave duplicada; con `MERGE … KEY(id)`, actualiza en vez de insertar.
+
+    Y los ids 1 a 6 están ocupados: sin el `RESTART WITH 7`, el primer `POST` intenta usar el id 1 y choca. En PostgreSQL ese papel lo hace `setval`.
+
+!!! success "Comprueba el paso 4"
+    Arranca **dos veces seguidas** sin error, y en la consola de H2:
+
+    ```sql
+    SELECT f.nombre, c.nombre AS categoria
+      FROM funkos f JOIN categorias c ON c.id = f.categoria_id;
+    ```
+
+---
+
+## Paso 5 · Los repositorios
+
+**Aquí no se escribe ni una línea de SQL.**
+
+```java title="categorias/repositories/CategoriasRepository.java"
+package es.iesx.funkos.categorias.repositories;
+
+import es.iesx.funkos.categorias.models.Categoria;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.Optional;
+
+public interface CategoriasRepository extends JpaRepository<Categoria, Long> {
+
+    Optional<Categoria> findByNombreIgnoreCase(String nombre);
+
+    boolean existsByNombreIgnoreCase(String nombre);
+}
+```
 
 ```java title="funkos/repositories/FunkosRepository.java"
 package es.iesx.funkos.funkos.repositories;
@@ -520,39 +447,24 @@ import org.springframework.data.domain.*;
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 
-import java.math.BigDecimal;
-import java.util.*;
+import java.util.Optional;
 
 public interface FunkosRepository
-        extends JpaRepository<Funko, Long>, JpaSpecificationExecutor<Funko> {
+        extends JpaRepository<Funko, Long>,
+                JpaSpecificationExecutor<Funko> {          // ← para los filtros del paso 11
 
-    // ── derivadas del nombre: ni una línea de implementación ──
+    // ── derivadas del nombre: sin cuerpo ──────────────────────────────
     Optional<Funko> findByIdAndDeletedFalse(Long id);
-    List<Funko>     findByDeletedFalse();
-    boolean         existsByNombreIgnoreCaseAndDeletedFalse(String nombre);
-    List<Funko>     findByCategoriaNombreIgnoreCaseAndDeletedFalse(String categoria);
-    long            countByCategoriaIdAndDeletedFalse(Long categoriaId);
-    List<Funko>     findByPrecioLessThanEqualAndDeletedFalse(BigDecimal max);
 
-    // ── JPQL con JOIN FETCH: evita el N+1 al paginar ──
-    @Query(value      = """
-                        SELECT f FROM Funko f JOIN FETCH f.categoria
-                         WHERE f.deleted = false
-                        """,
-           countQuery = "SELECT count(f) FROM Funko f WHERE f.deleted = false")
-    Page<Funko> findAllConCategoria(Pageable pageable);
+    boolean existsByNombreIgnoreCaseAndDeletedFalse(String nombre);
 
-    // ── agregado: lo cuenta la base de datos ──
-    @Query("""
-           SELECT f.categoria.nombre, count(f)
-             FROM Funko f
-            WHERE f.deleted = false
-            GROUP BY f.categoria.nombre
-            ORDER BY f.categoria.nombre
-           """)
-    List<Object[]> contarPorCategoria();
+    long countByCategoriaIdAndDeletedFalse(Long categoriaId);
 
-    // ── borrado lógico ──
+    /** Listado paginado, trayendo la categoria en la MISMA consulta. */
+    @EntityGraph(attributePaths = {"categoria"})
+    Page<Funko> findByDeletedFalse(Pageable pageable);
+
+    // ── borrado logico ────────────────────────────────────────────────
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
            UPDATE Funko f
@@ -563,90 +475,127 @@ public interface FunkosRepository
 }
 ```
 
-```java title="categorias/repositories/CategoriasRepository.java"
-public interface CategoriasRepository extends JpaRepository<Categoria, Long> {
-    Optional<Categoria> findByNombreIgnoreCaseAndDeletedFalse(String nombre);
-    List<Categoria>     findByDeletedFalse();
-    boolean             existsByNombreIgnoreCase(String nombre);
-}
-```
+!!! success "Qué hace cada cosa"
+    | | |
+    |---|---|
+    | `extends JpaRepository<Funko, Long>` | Trae `findAll`, `findById`, `save`, `deleteById`, `count`… gratis |
+    | `extends JpaSpecificationExecutor<Funko>` | Añade `findAll(spec, pageable)` para los filtros del paso 11 |
+    | `findByIdAndDeletedFalse` | **Derivada del nombre**: Spring escribe el SQL leyendo el método |
+    | `@EntityGraph(attributePaths = {"categoria"})` | Trae la categoría en la misma consulta: **sin esto hay N+1** |
+    | `@Modifying` + `@Query` | Para un `UPDATE` masivo. Necesita `@Transactional` en quien lo llame |
 
-### Las tres formas de consultar, y cuándo cada una
-
-| | Cómo | Cuándo |
-|---|---|---|
-| **1 · Derivada del nombre** | `findByCategoriaNombreIgnoreCaseAndDeletedFalse` | **Por defecto.** Mientras el nombre se lea |
-| **2 · `@Query` con JPQL** | `JOIN FETCH`, `GROUP BY`, `UPDATE` | Cuando la derivada no llega o hace falta controlar el `JOIN` |
-| **3 · `Specification`** | Filtros opcionales y combinables | Cuando hay 3 o más filtros que se combinan |
-
-!!! success "Compara con lo que escribiste en la UT4"
-    ```java
-    // UT4 · ~15 líneas
-    @Override
-    public List<Funko> findByCategoria(String categoria) {
-        return jdbc.sql("""
-                SELECT f.* FROM funkos f
-                  JOIN categorias c ON c.id = f.categoria_id
-                 WHERE UPPER(c.nombre) = UPPER(:categoria) AND f.is_deleted = false
-                """)
-            .param("categoria", categoria).query(rowMapper).list();
-    }
-
-    // UT5 · 1 línea, sin cuerpo
-    List<Funko> findByCategoriaNombreIgnoreCaseAndDeletedFalse(String categoria);
-    ```
-
-    Y el SQL que genera es **el mismo**:
-
-    ```sql
-    select f1_0.* from funkos f1_0
-      join categorias c1_0 on c1_0.id = f1_0.categoria_id
-     where upper(c1_0.nombre) = upper(?) and f1_0.is_deleted = false
-    ```
-
-    Spring Data ha leído **el nombre del método** —`Categoria` → `Nombre`, `IgnoreCase`, `AndDeletedFalse`— y ha escrito el `JOIN` sola.
-
-!!! danger "Y un nombre mal escrito impide ARRANCAR"
+!!! danger "Un nombre mal escrito impide ARRANCAR"
     ```
     PropertyReferenceException: No property 'categoría' found for type 'Funko'
     ```
 
-    En la UT4, un nombre de columna mal escrito fallaba **al ejecutar esa consulta**, quizá en producción. Aquí falla **en tu pantalla, antes del primer `curl`**.
+    Es la mejor propiedad de Spring Data: el error sale **en tu pantalla**, no en producción.
 
-!!! warning "`@Modifying` necesita tres cosas"
-    1. **`@Modifying`**, o salta `Not supported for DML operations`.
-    2. **`@Transactional`** en quien lo llama, o `TransactionRequiredException`.
-    3. **`clearAutomatically = true`** si en la misma transacción tenías la entidad cargada: un `UPDATE` por JPQL **no actualiza la caché de primer nivel**, así que el objeto en memoria se queda con `deleted = false`.
+!!! warning "El sufijo `AndDeletedFalse` está en TODOS los métodos, y es deliberado"
+    Con borrado lógico, olvidarlo en una sola consulta hace que los borrados reaparezcan **sin ningún error**. Si el sufijo está siempre, un método que no lo lleve se ve a simple vista.
 
-## Paso 4 · Los DTOs y el mapeador
+!!! success "Comprueba el paso 5"
+    Arranca. Si la aplicación levanta, los nombres de los métodos son correctos: Spring los valida al construir los repositorios.
 
-Los DTOs **son los mismos de la UT4**: `record`, sin cambios.
+---
 
-```java title="funkos/dto/"
+## Paso 6 · Los DTOs
+
+```java title="funkos/dto/FunkoResponse.java"
+package es.iesx.funkos.funkos.dto;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+/** Lo que SALE. Lleva el NOMBRE de la categoria, no su id. */
 public record FunkoResponse(
-        Long id, String nombre, BigDecimal precio, Integer cantidad,
-        String categoria, LocalDateTime createdAt, LocalDateTime updatedAt) {}
-
-public record FunkoCreateRequest(
-        @NotBlank @Size(max = 100) String nombre,
-        @NotNull @DecimalMin("0.0") BigDecimal precio,
-        @NotNull @PositiveOrZero Integer cantidad,
-        @NotBlank String categoria) {}
-
-public record FunkoUpdateRequest(
-        @Size(max = 100) String nombre,
-        @DecimalMin("0.0") BigDecimal precio,
-        @PositiveOrZero Integer cantidad,
-        String categoria) {}
+        Long id,
+        String nombre,
+        BigDecimal precio,
+        Integer cantidad,
+        String categoria,
+        LocalDateTime createdAt,
+        LocalDateTime updatedAt
+) {}
 ```
 
-El mapeador **sí cambia**: ahora construye entidades, y para modificarlas usa `setters`.
+```java title="funkos/dto/FunkoCreateRequest.java"
+package es.iesx.funkos.funkos.dto;
+
+import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
+
+/** Entra en POST y PUT: todos los campos obligatorios. */
+public record FunkoCreateRequest(
+
+        @NotBlank(message = "El nombre es obligatorio")
+        @Size(max = 100, message = "El nombre no puede pasar de 100 caracteres")
+        String nombre,
+
+        @NotNull(message = "El precio es obligatorio")
+        @DecimalMin(value = "0.0", inclusive = false, message = "El precio tiene que ser mayor que 0")
+        @Digits(integer = 8, fraction = 2)
+        BigDecimal precio,
+
+        @NotNull(message = "La cantidad es obligatoria")
+        @PositiveOrZero(message = "La cantidad no puede ser negativa")
+        Integer cantidad,
+
+        @NotBlank(message = "La categoría es obligatoria")
+        String categoria
+) {}
+```
+
+```java title="funkos/dto/FunkoUpdateRequest.java"
+package es.iesx.funkos.funkos.dto;
+
+import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
+
+/** Entra en PATCH: todo opcional, solo reglas de formato. */
+public record FunkoUpdateRequest(
+        @Size(max = 100) String nombre,
+        @DecimalMin(value = "0.0", inclusive = false) BigDecimal precio,
+        @PositiveOrZero Integer cantidad,
+        String categoria
+) {}
+```
+
+```java title="categorias/dto/"
+public record CategoriaResponse(Long id, String nombre, long numeroDeFunkos) {}
+
+public record CategoriaCreateRequest(
+        @NotBlank @Size(max = 50) String nombre
+) {}
+```
+
+!!! success "Por qué tres DTOs y no uno"
+    | | Qué lleva | Por qué |
+    |---|---|---|
+    | `Response` | `id`, fechas y el **nombre** de la categoría | Es lo que el cliente necesita ver |
+    | `CreateRequest` | **Sin `id` ni fechas**, todo obligatorio | Si llevara `id`, un cliente podría sobrescribir otro registro |
+    | `UpdateRequest` | Todo opcional | En un PATCH, «no enviado» significa «no lo cambies» |
+
+    **Y la categoría entra y sale por su nombre**, no por su id: el cliente manda `"ANIME"`, no un `3` que no significa nada.
+
+---
+
+## Paso 7 · Los mapeadores
 
 ```java title="funkos/mappers/FunkoMapper.java"
+package es.iesx.funkos.funkos.mappers;
+
+import es.iesx.funkos.categorias.models.Categoria;
+import es.iesx.funkos.funkos.dto.*;
+import es.iesx.funkos.funkos.models.Funko;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+
 @Component
 public class FunkoMapper {
 
-    /** Entidad → DTO. Se lee categoria.getNombre() DENTRO de la transacción. */
+    /** Entidad -> DTO. Toca getCategoria(): se llama DENTRO de la transaccion. */
     public FunkoResponse toResponse(Funko f) {
         return new FunkoResponse(
                 f.getId(), f.getNombre(), f.getPrecio(), f.getCantidad(),
@@ -658,12 +607,12 @@ public class FunkoMapper {
         return funkos.stream().map(this::toResponse).toList();
     }
 
-    /** POST: entidad nueva. La categoría la resuelve el servicio. */
+    /** POST: entidad nueva. El servicio ya ha resuelto la categoria. */
     public Funko toModel(FunkoCreateRequest r, Categoria categoria) {
         return new Funko(r.nombre().trim(), r.precio(), r.cantidad(), categoria);
     }
 
-    /** PUT: reemplaza todos los campos editables. */
+    /** PUT: reemplaza TODOS los campos editables. */
     public void reemplazar(Funko funko, FunkoCreateRequest r, Categoria categoria) {
         funko.setNombre(r.nombre().trim());
         funko.setPrecio(r.precio());
@@ -671,7 +620,7 @@ public class FunkoMapper {
         funko.setCategoria(categoria);
     }
 
-    /** PATCH: cambia solo lo que llega distinto de null. */
+    /** PATCH: solo lo que llega distinto de null. */
     public void parchear(Funko funko, FunkoUpdateRequest r, Categoria categoria) {
         if (r.nombre()   != null) funko.setNombre(r.nombre().trim());
         if (r.precio()   != null) funko.setPrecio(r.precio());
@@ -681,25 +630,171 @@ public class FunkoMapper {
 }
 ```
 
-!!! success "La diferencia grande con la UT4"
+```java title="categorias/mappers/CategoriaMapper.java"
+@Component
+public class CategoriaMapper {
+
+    public CategoriaResponse toResponse(Categoria c, long numeroDeFunkos) {
+        return new CategoriaResponse(c.getId(), c.getNombre(), numeroDeFunkos);
+    }
+
+    public Categoria toModel(CategoriaCreateRequest r) {
+        return new Categoria(r.nombre().trim().toUpperCase());
+    }
+}
+```
+
+!!! danger "La diferencia grande con la UT4"
     | | UT4 (`record`) | UT5 (`@Entity`) |
     |---|---|---|
     | Modificar | **Crear otro objeto** y guardarlo | **`setters` sobre el que ya está** |
     | `reemplazar` / `parchear` | Devolvían un `Funko` nuevo | **No devuelven nada** (`void`) |
     | Guardar el cambio | `repositorio.update(nuevo)` | **Nada**: Hibernate lo detecta |
 
-    Dentro de una transacción las entidades están **gestionadas**: Hibernate compara el estado al confirmar (*dirty checking*) y lanza el `UPDATE` solo.
+    Dentro de una transacción las entidades están **gestionadas**: Hibernate compara el estado al confirmar y lanza el `UPDATE` solo.
 
-    **Los `if (… != null)` siguen siendo la semántica del PATCH.** Lo único que cambia es que ahora se aplican con `setters` en vez de construyendo un objeto.
+!!! warning "El `getCategoria().getNombre()` del `toResponse`"
+    Esa línea **toca la relación perezosa**, así que el mapeador se llama **desde el servicio**, que está dentro de la transacción. Nunca desde el controlador: ahí la sesión ya está cerrada y salta `LazyInitializationException`.
 
-!!! danger "El `f.getCategoria().getNombre()` del `toResponse`"
-    Esa línea **toca la relación perezosa**, así que tiene que ejecutarse **dentro de la transacción**. Por eso el mapeador se llama desde el servicio, que está anotado con `@Transactional`, y nunca desde el controlador.
+---
 
-    Si lo llamaras desde el controlador: `LazyInitializationException`.
+## Paso 8 · Las excepciones y el manejador de errores
 
-## Paso 5 · El servicio
+```java title="funkos/exceptions/"
+@ResponseStatus(HttpStatus.NOT_FOUND)
+public class FunkoNotFoundException extends RuntimeException {
+    public FunkoNotFoundException(Long id) {
+        super("No se ha encontrado el funko con id: " + id);
+    }
+}
+
+@ResponseStatus(HttpStatus.CONFLICT)
+public class FunkoConflictException extends RuntimeException {
+    public FunkoConflictException(String mensaje) { super(mensaje); }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+public class FunkoBadRequestException extends RuntimeException {
+    public FunkoBadRequestException(String mensaje) { super(mensaje); }
+}
+```
+
+```java title="categorias/exceptions/"
+@ResponseStatus(HttpStatus.NOT_FOUND)
+public class CategoriaNotFoundException extends RuntimeException {
+    public CategoriaNotFoundException(Long id) {
+        super("No se ha encontrado la categoría con id: " + id);
+    }
+}
+
+@ResponseStatus(HttpStatus.CONFLICT)
+public class CategoriaConflictException extends RuntimeException {
+    public CategoriaConflictException(String mensaje) { super(mensaje); }
+}
+```
+
+```java title="common/GlobalExceptionHandler.java"
+package es.iesx.funkos.common;
+
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.mapping.PropertyReferenceException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    /** 400 con los errores campo a campo. */
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public Map<String, Object> validacion(MethodArgumentNotValidException ex) {
+        Map<String, String> campos = new LinkedHashMap<>();
+        for (var error : ex.getBindingResult().getFieldErrors()) {
+            campos.put(error.getField(), error.getDefaultMessage());
+        }
+        return Map.of("status", 400, "error", "Datos de entrada inválidos", "campos", campos);
+    }
+
+    /** 400 cuando el JSON no se puede ni leer. */
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public Map<String, Object> jsonIlegible() {
+        return Map.of("status", 400, "error", "El cuerpo no es un JSON válido");
+    }
+
+    /** 400 cuando /funkos/abc intenta convertirse en Long. */
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public Map<String, Object> tipoMalo(MethodArgumentTypeMismatchException ex) {
+        return Map.of("status", 400,
+                "error", "El parámetro '%s' no tiene el tipo esperado".formatted(ex.getName()));
+    }
+
+    /** 400 cuando ?sort= pide un campo que no existe. SIN ESTO, es un 500. */
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    @ExceptionHandler(PropertyReferenceException.class)
+    public Map<String, Object> ordenacionMala(PropertyReferenceException ex) {
+        return Map.of("status", 400,
+                "error", "No se puede ordenar por '%s': ese campo no existe"
+                        .formatted(ex.getPropertyName()));
+    }
+
+    /** 409 cuando salta una restriccion de la tabla: UNIQUE, CHECK, FK. */
+    @ResponseStatus(HttpStatus.CONFLICT)
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public Map<String, Object> integridad() {
+        return Map.of("status", 409,
+                "error", "La operación viola una restricción de la base de datos");
+    }
+}
+```
+
+!!! success "Tus excepciones NO van aquí"
+    `FunkoNotFoundException` y las demás llevan su `@ResponseStatus` en la propia clase: **Spring las traduce solas**.
+
+    En esta clase solo van los errores de **hablar HTTP**, que son los que no puedes anotar porque no son tus clases.
+
+---
+
+## Paso 9 · El servicio: el CRUD completo
+
+```java title="funkos/services/FunkosService.java"
+package es.iesx.funkos.funkos.services;
+
+import es.iesx.funkos.funkos.dto.*;
+import org.springframework.data.domain.*;
+
+public interface FunkosService {
+    Page<FunkoResponse> findAll(Pageable pageable);
+    FunkoResponse findById(Long id);
+    FunkoResponse save(FunkoCreateRequest request);
+    FunkoResponse replace(Long id, FunkoCreateRequest request);
+    FunkoResponse update(Long id, FunkoUpdateRequest request);
+    void deleteById(Long id);
+}
+```
 
 ```java title="funkos/services/FunkosServiceImpl.java"
+package es.iesx.funkos.funkos.services;
+
+import es.iesx.funkos.categorias.models.Categoria;
+import es.iesx.funkos.categorias.repositories.CategoriasRepository;
+import es.iesx.funkos.funkos.dto.*;
+import es.iesx.funkos.funkos.exceptions.*;
+import es.iesx.funkos.funkos.mappers.FunkoMapper;
+import es.iesx.funkos.funkos.repositories.FunkosRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 @Service
 public class FunkosServiceImpl implements FunkosService {
 
@@ -717,130 +812,364 @@ public class FunkosServiceImpl implements FunkosService {
         this.mapper = mapper;
     }
 
+    // ─────────────────────────── LECTURAS ───────────────────────────
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<FunkoResponse> findAll(Pageable pageable) {
+        return repositorio.findByDeletedFalse(pageable)
+                .map(mapper::toResponse);          // Page.map: sigue siendo un Page
+    }
+
     @Override
     @Transactional(readOnly = true)
     public FunkoResponse findById(Long id) {
-        return repositorio.findByIdAndDeletedFalse(id)
-                .map(mapper::toResponse)
+        var funko = repositorio.findByIdAndDeletedFalse(id)
                 .orElseThrow(() -> new FunkoNotFoundException(id));
+
+        return mapper.toResponse(funko);
     }
 
+    // ─────────────────────────── ESCRITURAS ─────────────────────────
+
+    /** POST */
     @Override
     @Transactional
     public FunkoResponse save(FunkoCreateRequest request) {
-        if (repositorio.existsByNombreIgnoreCaseAndDeletedFalse(request.nombre()))
-            throw new FunkoConflictException("Ya existe un funko llamado " + request.nombre());
 
+        // R2 · el nombre no puede repetirse
+        if (repositorio.existsByNombreIgnoreCaseAndDeletedFalse(request.nombre())) {
+            throw new FunkoConflictException("Ya existe un funko llamado " + request.nombre());
+        }
+
+        // R3 · la categoria tiene que existir
         var categoria = buscarCategoria(request.categoria());
-        return mapper.toResponse(repositorio.save(mapper.toModel(request, categoria)));
+
+        var guardado = repositorio.save(mapper.toModel(request, categoria));
+
+        log.info("Funko creado: {} ({})", guardado.getNombre(), guardado.getId());
+        return mapper.toResponse(guardado);
     }
 
+    /** PUT: reemplaza todos los campos */
+    @Override
+    @Transactional
+    public FunkoResponse replace(Long id, FunkoCreateRequest request) {
+
+        var funko = repositorio.findByIdAndDeletedFalse(id)
+                .orElseThrow(() -> new FunkoNotFoundException(id));
+
+        // el nombre solo choca si es el de OTRO funko
+        if (!funko.getNombre().equalsIgnoreCase(request.nombre())
+                && repositorio.existsByNombreIgnoreCaseAndDeletedFalse(request.nombre())) {
+            throw new FunkoConflictException("Ya existe un funko llamado " + request.nombre());
+        }
+
+        mapper.reemplazar(funko, request, buscarCategoria(request.categoria()));
+
+        return mapper.toResponse(funko);           // sin save(): dirty checking
+    }
+
+    /** PATCH: solo lo que llega */
     @Override
     @Transactional
     public FunkoResponse update(Long id, FunkoUpdateRequest request) {
+
         var funko = repositorio.findByIdAndDeletedFalse(id)
                 .orElseThrow(() -> new FunkoNotFoundException(id));
+
+        if (request.nombre() != null
+                && !funko.getNombre().equalsIgnoreCase(request.nombre())
+                && repositorio.existsByNombreIgnoreCaseAndDeletedFalse(request.nombre())) {
+            throw new FunkoConflictException("Ya existe un funko llamado " + request.nombre());
+        }
 
         var categoria = request.categoria() == null ? null : buscarCategoria(request.categoria());
         mapper.parchear(funko, request, categoria);
 
-        return mapper.toResponse(funko);        // sin save(): dirty checking
+        return mapper.toResponse(funko);
+    }
+
+    /** DELETE: borrado LOGICO */
+    @Override
+    @Transactional
+    public void deleteById(Long id) {
+
+        var funko = repositorio.findByIdAndDeletedFalse(id)
+                .orElseThrow(() -> new FunkoNotFoundException(id));
+
+        repositorio.borradoLogico(funko.getId());
+        log.info("Funko borrado (lógico): {}", id);
+    }
+
+    // ─────────────────────────── AUXILIAR ───────────────────────────
+
+    /** Busca la categoria por NOMBRE, o lanza 400. */
+    private Categoria buscarCategoria(String nombre) {
+        return categoriasRepository.findByNombreIgnoreCase(nombre)
+                .orElseThrow(() -> new FunkoBadRequestException(
+                        "La categoría '" + nombre + "' no existe"));
+    }
+}
+```
+
+```java title="categorias/services/CategoriasServiceImpl.java"
+@Service
+public class CategoriasServiceImpl implements CategoriasService {
+
+    private final CategoriasRepository repositorio;
+    private final FunkosRepository funkosRepository;
+    private final CategoriaMapper mapper;
+
+    public CategoriasServiceImpl(CategoriasRepository repositorio,
+                                 FunkosRepository funkosRepository,
+                                 CategoriaMapper mapper) {
+        this.repositorio = repositorio;
+        this.funkosRepository = funkosRepository;
+        this.mapper = mapper;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<CategoriaResponse> findAll(Pageable pageable) {
+        return repositorio.findAll(pageable)
+                .map(c -> mapper.toResponse(
+                        c, funkosRepository.countByCategoriaIdAndDeletedFalse(c.getId())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CategoriaResponse findById(Long id) {
+        var categoria = repositorio.findById(id)
+                .orElseThrow(() -> new CategoriaNotFoundException(id));
+
+        return mapper.toResponse(
+                categoria, funkosRepository.countByCategoriaIdAndDeletedFalse(id));
     }
 
     @Override
     @Transactional
+    public CategoriaResponse save(CategoriaCreateRequest request) {
+        if (repositorio.existsByNombreIgnoreCase(request.nombre())) {
+            throw new CategoriaConflictException(
+                    "Ya existe la categoría " + request.nombre());
+        }
+        return mapper.toResponse(repositorio.save(mapper.toModel(request)), 0);
+    }
+
+    /** R4 · una categoria con funkos NO se borra */
+    @Override
+    @Transactional
     public void deleteById(Long id) {
-        var funko = repositorio.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new FunkoNotFoundException(id));
+        var categoria = repositorio.findById(id)
+                .orElseThrow(() -> new CategoriaNotFoundException(id));
 
-        if (funko.getCantidad() > 0)
-            throw new FunkoConflictException(
-                    "No se puede borrar un funko con %d unidades en stock"
-                            .formatted(funko.getCantidad()));
+        long funkos = funkosRepository.countByCategoriaIdAndDeletedFalse(id);
+        if (funkos > 0) {
+            throw new CategoriaConflictException(
+                    "No se puede borrar la categoría %s: tiene %d funkos"
+                            .formatted(categoria.getNombre(), funkos));
+        }
 
-        repositorio.borradoLogico(id);
-    }
-
-    private Categoria buscarCategoria(String nombre) {
-        return categoriasRepository.findByNombreIgnoreCaseAndDeletedFalse(nombre)
-                .orElseThrow(() -> new FunkoBadRequestException(
-                        "La categoría " + nombre + " no existe"));
+        repositorio.deleteById(id);
     }
 }
 ```
 
-```java title="categorias/services/CategoriasServiceImpl.java (el delete)"
-@Override
-@Transactional
-public void deleteById(Long id) {
-    var categoria = repositorio.findById(id)
-            .filter(c -> !c.isDeleted())
-            .orElseThrow(() -> new CategoriaNotFoundException(id));
+!!! success "Las seis reglas, y dónde vive cada una"
+    | | Regla | Dónde | Código |
+    |:-:|---|---|:-:|
+    | **R1** | Formato de los campos | **En el DTO**, con Bean Validation | 400 |
+    | **R2** | El nombre del funko no se repite | Servicio, con `existsBy…` | 409 |
+    | **R3** | La categoría tiene que existir | Servicio, en `buscarCategoria` | 400 |
+    | **R4** | No se borra una categoría con funkos | Servicio de categorías | 409 |
+    | **R5** | El borrado de funkos es lógico | Servicio + `@Modifying` | 204 |
+    | **R6** | Un `id` que no existe | Servicio, con `orElseThrow` | 404 |
 
-    long funkos = funkosRepository.countByCategoriaIdAndDeletedFalse(id);
-    if (funkos > 0)
-        throw new CategoriaConflictException(
-                "No se puede borrar la categoría %s: tiene %d funkos asociados"
-                        .formatted(categoria.getNombre(), funkos));
-
-    categoria.setDeleted(true);        // ← y ya está: NO hace falta save()
-}
-```
-
-!!! success "El `save()` que desaparece"
+!!! danger "El detalle del PUT y el PATCH que casi nadie hace bien"
     ```java
-    categoria.setDeleted(true);        // ← esto ya persiste
+    if (!funko.getNombre().equalsIgnoreCase(request.nombre()) && repositorio.existsBy…)
     ```
 
-    Dentro de una transacción, Hibernate detecta el cambio al confirmar y lanza el `UPDATE`. Llamar a `save()` no hace daño, pero es innecesario.
+    Sin ese primer `&&`, **editar un funko sin cambiarle el nombre daría 409**: el nombre «ya existe»… porque es el suyo.
 
-    Esto sorprende viniendo de la UT4, donde cada cambio era un `repositorio.update(...)` explícito. Y tiene su cara b: **un `setter` llamado por error dentro de una transacción persiste el cambio sin que nadie lo pida.**
+---
 
-### Las dos opciones del borrado, y cuál elegir
+## Paso 10 · El controlador
 
-| | Cómo | Consecuencia |
-|---|---|---|
-| **Físico** | `repositorio.deleteById(id)` | El dato desaparece. Las filas que lo referencian se rompen |
-| **Lógico** | `deleted = true` | El dato sigue. **Todas** las consultas llevan `AndDeletedFalse` |
+```java title="funkos/controllers/FunkosRestController.java"
+package es.iesx.funkos.funkos.controllers;
 
-!!! danger "El coste real del borrado lógico"
-    **Olvidar un `AndDeletedFalse` en una sola consulta** hace que los registros borrados reaparezcan en ese endpoint. Y el programa no falla: nadie se entera hasta que un cliente ve algo que ya no existe.
+import es.iesx.funkos.funkos.dto.*;
+import es.iesx.funkos.funkos.services.FunkosService;
+import jakarta.validation.Valid;
+import org.springframework.data.domain.*;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
 
-    Por eso **todos** los métodos del repositorio llevan `AndDeletedFalse` en el nombre: es feo y es deliberado, porque un método sin ese sufijo **se ve a simple vista**.
+import java.net.URI;
+import java.util.Set;
 
-    Y lo que no cubre: con datos personales, el borrado lógico **no cumple el derecho al olvido**. Ahí hay que borrar de verdad.
+@RestController
+@RequestMapping("${api.path:/api}/${api.version:v1}/funkos")
+public class FunkosRestController {
 
-## Paso 6 · Paginación y criterios
+    private final FunkosService servicio;
 
-!!! success "De dónde sale cada pieza de este paso"
-    Todo lo que se escribe aquí está explicado en el [tema 2](02-resultados-avanzados.md). Esta es la correspondencia, por si hay que volver atrás:
+    public FunkosRestController(FunkosService servicio) {
+        this.servicio = servicio;
+    }
 
-    | Lo que vas a escribir | Dónde se explica |
-    |---|---|
-    | `Page<Funko> findByDeletedFalse(Pageable p)` en el repositorio | [2.1.1](02-resultados-avanzados.md#211-el-repositorio-no-hay-que-escribir-nada) |
-    | `@PageableDefault(size = 20, sort = "id") Pageable pageable` en el controlador | [2.1.2](02-resultados-avanzados.md#212-el-controlador-recibir-un-pageable) |
-    | Qué devuelve el JSON: `content`, `totalElements`, `totalPages`… | [2.1.3](02-resultados-avanzados.md#213-el-resultado-que-es-un-page) |
-    | `.map(mapper::toResponse)` y el método `sanear(...)` | [2.1.4](02-resultados-avanzados.md#214-devolver-dtos-y-protegerse-de-lo-que-llega) |
-    | `extends JpaSpecificationExecutor<Funko>` | [2.2.1](02-resultados-avanzados.md#221-el-repositorio-una-interfaz-mas) |
-    | `(root, query, cb) -> cb.equal(...)` y la lista de condiciones | [2.2.2](02-resultados-avanzados.md#222-que-es-una-specification) |
-    | Un `if` por filtro opcional, encadenando con `.and(...)` | [2.2.3](02-resultados-avanzados.md#223-combinar-filtros-opcionales) |
-    | `repositorio.findAll(spec, pageable)` | [2.2.4](02-resultados-avanzados.md#224-criterios-y-paginacion-a-la-vez) |
+    @GetMapping
+    public ResponseEntity<Page<FunkoResponse>> findAll(
+            @PageableDefault(size = 20, sort = "id") Pageable pageable) {
 
-**Lo que hay que tener ya hecho antes de empezar este paso:** el repositorio del [paso 3](#paso-3-los-repositorios-aqui-desaparece-el-codigo), el mapeador del [paso 4](#paso-4-los-dtos-y-el-mapeador) y el servicio del [paso 5](#paso-5-el-servicio).
+        return ResponseEntity.ok(servicio.findAll(sanear(pageable)));
+    }
 
-**1 · El repositorio gana una interfaz:**
+    @GetMapping("/{id}")
+    public ResponseEntity<FunkoResponse> findById(@PathVariable Long id) {
+        return ResponseEntity.ok(servicio.findById(id));
+    }
 
-```java title="funkos/repositories/FunkosRepository.java"
-public interface FunkosRepository
-        extends JpaRepository<Funko, Long>,
-                JpaSpecificationExecutor<Funko> {      // ← lo que añade este paso
-    // … lo que ya tenías del paso 3
+    @PostMapping
+    public ResponseEntity<FunkoResponse> save(@Valid @RequestBody FunkoCreateRequest dto) {
+        var creado = servicio.save(dto);
+        return ResponseEntity
+                .created(URI.create("/api/v1/funkos/" + creado.id()))
+                .body(creado);
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<FunkoResponse> replace(
+            @PathVariable Long id, @Valid @RequestBody FunkoCreateRequest dto) {
+
+        return ResponseEntity.ok(servicio.replace(id, dto));
+    }
+
+    @PatchMapping("/{id}")
+    public ResponseEntity<FunkoResponse> update(
+            @PathVariable Long id, @Valid @RequestBody FunkoUpdateRequest dto) {
+
+        return ResponseEntity.ok(servicio.update(id, dto));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteById(@PathVariable Long id) {
+        servicio.deleteById(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Lista blanca de campos ordenables y tope de tamaño. */
+    private Pageable sanear(Pageable p) {
+        var permitidos = Set.of("id", "nombre", "precio", "cantidad", "createdAt");
+
+        var orden = p.getSort().stream()
+                .filter(o -> permitidos.contains(o.getProperty()))
+                .toList();
+
+        return PageRequest.of(
+                p.getPageNumber(),
+                Math.min(p.getPageSize(), 100),
+                orden.isEmpty() ? Sort.by("id") : Sort.by(orden));
+    }
 }
 ```
 
-**2 · El servicio arma los filtros y se los pasa al repositorio:**
+```java title="categorias/controllers/CategoriasRestController.java"
+@RestController
+@RequestMapping("${api.path:/api}/${api.version:v1}/categorias")
+public class CategoriasRestController {
 
-```java title="funkos/services/FunkosServiceImpl.java (la búsqueda)"
+    private final CategoriasService servicio;
+
+    public CategoriasRestController(CategoriasService servicio) {
+        this.servicio = servicio;
+    }
+
+    @GetMapping
+    public ResponseEntity<Page<CategoriaResponse>> findAll(
+            @PageableDefault(size = 20, sort = "nombre") Pageable pageable) {
+        return ResponseEntity.ok(servicio.findAll(pageable));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<CategoriaResponse> findById(@PathVariable Long id) {
+        return ResponseEntity.ok(servicio.findById(id));
+    }
+
+    @PostMapping
+    public ResponseEntity<CategoriaResponse> save(
+            @Valid @RequestBody CategoriaCreateRequest dto) {
+        var creada = servicio.save(dto);
+        return ResponseEntity
+                .created(URI.create("/api/v1/categorias/" + creada.id()))
+                .body(creada);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteById(@PathVariable Long id) {
+        servicio.deleteById(id);
+        return ResponseEntity.noContent().build();
+    }
+}
+```
+
+!!! success "Comprueba el paso 10 · el CRUD ya funciona entero"
+    ```bash
+    curl -s "localhost:8080/api/v1/funkos?size=3" | jq '{total: .totalElements, nombres: [.content[].nombre]}'
+    curl -s localhost:8080/api/v1/funkos/1 | jq
+    curl -i -X POST localhost:8080/api/v1/funkos -H "Content-Type: application/json" \
+      -d '{"nombre":"Pikachu","precio":20.00,"cantidad":7,"categoria":"ANIME"}'
+    curl -s -X PATCH localhost:8080/api/v1/funkos/7 -H "Content-Type: application/json" \
+      -d '{"precio":18.00}' | jq '{nombre, precio, cantidad}'
+    curl -i -X DELETE localhost:8080/api/v1/funkos/7
+    ```
+
+---
+
+## Paso 11 · Paginación, ordenación y criterios
+
+La paginación ya está desde el paso 10. **Falta el buscador con filtros opcionales.**
+
+!!! success "De dónde sale cada pieza"
+    | Lo que se escribe aquí | Dónde se explica |
+    |---|---|
+    | `Pageable` + `Page` en el repositorio | [2.1.1](02-resultados-avanzados.md#211-el-repositorio-no-hay-que-escribir-nada) |
+    | `@PageableDefault` en el controlador | [2.1.2](02-resultados-avanzados.md#212-el-controlador-recibir-un-pageable) |
+    | Qué trae el JSON de un `Page` | [2.1.3](02-resultados-avanzados.md#213-el-resultado-que-es-un-page) |
+    | `.map(...)` y el `sanear(...)` | [2.1.4](02-resultados-avanzados.md#214-devolver-dtos-y-protegerse-de-lo-que-llega) |
+    | `JpaSpecificationExecutor` | [2.2.1](02-resultados-avanzados.md#221-el-repositorio-una-interfaz-mas) |
+    | Escribir una `Specification` | [2.2.2](02-resultados-avanzados.md#222-que-es-una-specification) |
+    | **Un `if` por filtro** | [2.2.3](02-resultados-avanzados.md#223-combinar-filtros-opcionales) |
+    | `findAll(spec, pageable)` | [2.2.4](02-resultados-avanzados.md#224-criterios-y-paginacion-a-la-vez) |
+
+**1 · Un método más en la interfaz del servicio**, que queda así:
+
+```java title="funkos/services/FunkosService.java"
+public interface FunkosService {
+
+    Page<FunkoResponse> findAll(Pageable pageable);
+
+    /** NUEVO: el listado con filtros opcionales. */
+    Page<FunkoResponse> buscar(Optional<String> categoria,
+                               Optional<String> nombre,
+                               Optional<BigDecimal> precioMax,
+                               Pageable pageable);
+
+    FunkoResponse findById(Long id);
+    FunkoResponse save(FunkoCreateRequest request);
+    FunkoResponse replace(Long id, FunkoCreateRequest request);
+    FunkoResponse update(Long id, FunkoUpdateRequest request);
+    void deleteById(Long id);
+}
+```
+
+!!! info "`findAll` y `buscar` conviven"
+    `findAll(pageable)` usa la consulta derivada con `@EntityGraph`; `buscar(...)` usa la `Specification`. **El controlador llama al segundo**, y el primero se queda por si lo necesitas desde otro sitio.
+
+```java title="funkos/services/FunkosServiceImpl.java"
 @Override
 @Transactional(readOnly = true)
 public Page<FunkoResponse> buscar(Optional<String> categoria,
@@ -848,25 +1177,35 @@ public Page<FunkoResponse> buscar(Optional<String> categoria,
                                   Optional<BigDecimal> precioMax,
                                   Pageable pageable) {
 
-    Specification<Funko> spec = (root, q, cb) -> cb.isFalse(root.get("deleted"));
+    // 1 · la condicion base: los no borrados. SIEMPRE se aplica
+    Specification<Funko> spec = (root, query, cb) -> cb.isFalse(root.get("deleted"));
 
-    spec = categoria.map(c -> spec.and((root, q, cb) ->
-                cb.equal(cb.upper(root.get("categoria").get("nombre")), c.toUpperCase())))
-            .orElse(spec);
+    // 2 · un if por filtro
+    if (categoria.isPresent()) {
+        spec = spec.and((root, query, cb) ->
+                cb.equal(cb.upper(root.get("categoria").get("nombre")),
+                         categoria.get().toUpperCase()));
+    }
 
-    spec = nombre.map(n -> spec.and((root, q, cb) ->
-                cb.like(cb.lower(root.get("nombre")), "%" + n.toLowerCase() + "%")))
-            .orElse(spec);
+    if (nombre.isPresent()) {
+        spec = spec.and((root, query, cb) ->
+                cb.like(cb.lower(root.get("nombre")),
+                        "%" + nombre.get().toLowerCase() + "%"));
+    }
 
-    spec = precioMax.map(p -> spec.and((root, q, cb) ->
-                cb.lessThanOrEqualTo(root.get("precio"), p)))
-            .orElse(spec);
+    if (precioMax.isPresent()) {
+        spec = spec.and((root, query, cb) ->
+                cb.lessThanOrEqualTo(root.get("precio"), precioMax.get()));
+    }
 
+    // 3 · criterios Y paginacion, en la misma llamada
     return repositorio.findAll(spec, pageable).map(mapper::toResponse);
 }
 ```
 
-```java title="funkos/controllers/FunkosRestController.java (el listado)"
+**2 · Y el controlador pasa a usarlo:**
+
+```java title="funkos/controllers/FunkosRestController.java"
 @GetMapping
 public ResponseEntity<Page<FunkoResponse>> buscar(
         @RequestParam Optional<String> categoria,
@@ -877,274 +1216,480 @@ public ResponseEntity<Page<FunkoResponse>> buscar(
     return ResponseEntity.ok(
             servicio.buscar(categoria, nombre, precioMax, sanear(pageable)));
 }
-
-/** Lista blanca de campos ordenables y tope de tamaño. */
-private Pageable sanear(Pageable p) {
-    var permitidos = Set.of("id", "nombre", "precio", "cantidad", "createdAt");
-    var orden = p.getSort().stream()
-            .filter(o -> permitidos.contains(o.getProperty()))
-            .toList();
-    return PageRequest.of(p.getPageNumber(),
-                          Math.min(p.getPageSize(), 100),
-                          orden.isEmpty() ? Sort.by("id") : Sort.by(orden));
-}
 ```
 
-```properties
-spring.data.web.pageable.default-page-size=20
-spring.data.web.pageable.max-page-size=100
-```
+!!! danger "El `deleted = false` va en la condición BASE"
+    Si lo pusieras dentro de uno de los `if`, en cuanto el cliente no mandara ese filtro **los funkos borrados volverían a aparecer**. Por eso se escribe una vez, antes de todos los `if`.
 
-### Qué devuelve el endpoint
+!!! warning "El `@EntityGraph` NO se aplica a `findAll(spec, pageable)`"
+    Ese método viene de `JpaSpecificationExecutor`, y no es tuyo: no puedes anotarlo. Como el mapeador lee `getCategoria()`, el buscador haría **1 + N consultas**.
 
-```bash
-curl -s "localhost:8080/api/v1/funkos?page=0&size=2&sort=precio,desc" | jq
-```
+    La forma limpia de arreglarlo es decirle a la `Specification` que haga el `JOIN` ella misma, **solo cuando no se está contando**:
 
-```json
-{
-  "content": [
-    { "id": 4, "nombre": "Iron Man", "precio": 21.50, "categoria": "MARVEL" },
-    { "id": 5, "nombre": "Goku",     "precio": 22.50, "categoria": "ANIME"  }
-  ],
-  "totalElements": 6,
-  "totalPages": 3,
-  "number": 0,
-  "size": 2,
-  "first": true,
-  "last": false,
-  "numberOfElements": 2
-}
-```
-
-| Campo | Qué es |
-|---|---|
-| `content` | **Los elementos de esta página**, ya mapeados a DTO |
-| `totalElements` · `totalPages` | El total de la consulta, **no de la página** |
-| `number` · `size` | Qué página es (empezando en 0) y de qué tamaño |
-| `first` · `last` | Si es la primera o la última |
-
-!!! info "Spring Data JPA pone los tres parámetros solo"
-    `page`, `size` y `sort` llegan resueltos dentro del `Pageable`: **no hay que leerlos ni convertirlos**. Y `sort` se puede repetir: `?sort=precio,desc&sort=nombre,asc`.
-
-    El [tema 2](02-resultados-avanzados.md#213-el-resultado-que-es-un-page) explica campo a campo lo que devuelve un `Page` y por qué cuesta **dos consultas**.
-
-### Las tres opciones de paginación, y cuál elegir
-
-| | Qué trae | Consultas |
-|---|---|:-:|
-| `List<T>` | Solo los elementos | **1** |
-| `Slice<T>` | Elementos + «¿hay más?» | **1** (pide `size+1`) |
-| **`Page<T>`** | Elementos + `totalElements` + `totalPages` | **2** |
-
-**`Page` si la interfaz tiene «página 3 de 47». `Slice` si es un *scroll* infinito con «cargar más»**, y te ahorras el `SELECT count(*)`.
-
-!!! success "Compara el `buscar` con el de la UT4"
     ```java
-    // UT4: StringBuilder y un mapa de parámetros
-    var sql = new StringBuilder("SELECT * FROM funkos WHERE 1 = 1");
-    categoria.ifPresent(c -> { sql.append(" AND …"); params.put("categoria", c); });
-
-    // UT5: cada filtro es una Specification que se compone con .and()
-    spec = categoria.map(c -> spec.and((root, q, cb) -> cb.equal(…))).orElse(spec);
+    Specification<Funko> spec = (root, query, cb) -> {
+        // en la consulta del count no se puede hacer fetch
+        if (query.getResultType() != Long.class && query.getResultType() != long.class) {
+            root.fetch("categoria", JoinType.LEFT);
+        }
+        return cb.isFalse(root.get("deleted"));
+    };
     ```
 
-    Las dos generan el mismo SQL. La diferencia: la de la UT5 **no concatena texto SQL en ningún momento**, así que no hay forma de equivocarse e introducir una inyección.
-
-    Y el `.map(mapper::toResponse)` del final: `Page` tiene `map`, así que la paginación se conserva (`totalElements`, `totalPages`) y lo que sale son **DTOs, no entidades**.
-
-!!! danger "Por qué el `sanear` no es paranoia"
-    **Sin lista blanca**, `?sort=` permite ordenar por **cualquier campo de la entidad**, incluidos los que no publicas. En un `Usuario`, `?sort=passwordHash` no devuelve el hash pero sí revela el **orden relativo** de los hashes.
-
-    **Sin tope de tamaño**, `?size=1000000` carga la tabla entera: has escrito la paginación para nada.
-
-    Y un `?sort=inventado` sin sanear provoca un `PropertyReferenceException` → **500**.
-
-## Paso 7 · Probar el proyecto A
-
-=== "La migración, comprobada"
-
-    ```bash
-    git diff --stat src/main/java/
-    ```
-
-    ```
-     .../funkos/models/Funko.java                      |  62 ++++++---
-     .../funkos/repositories/FunkosRepository.java      |  95 +------------
-     .../funkos/repositories/FunkosRepositoryJdbc.java  | 118 --------------- (borrado)
-     .../funkos/repositories/FunkoRowMapper.java        |  24 ------ (borrado)
-     .../funkos/mappers/FunkoMapper.java                |  28 ++--
-     .../funkos/services/FunkosServiceImpl.java          |  18 ++-
-     6 files changed, 70 insertions(+), 275 deletions(-)
-    ```
-
-    **Ni el controlador, ni los DTOs, ni el manejador de errores aparecen en ese diff.**
-
-=== "Paginación y orden"
-
-    ```bash
-    curl -s "localhost:8080/api/v1/funkos?page=0&size=2" \
-      | jq '{total: .totalElements, paginas: .totalPages, nombres: [.content[].nombre]}'
-    # { "total": 6, "paginas": 3, "nombres": ["Mickey Mouse", "Stitch"] }
-
-    curl -s "localhost:8080/api/v1/funkos?sort=precio,desc&size=3" \
-      | jq '[.content[] | {nombre, precio}]'
-
-    # Campo inventado: NO revienta, ordena por id
-    curl -s -o /dev/null -w "%{http_code}\n" \
-      "localhost:8080/api/v1/funkos?sort=inventado,desc"        # 200
-
-    # Tamaño enorme: se recorta
-    curl -s "localhost:8080/api/v1/funkos?size=99999" | jq '.pageable.pageSize'   # 100
-    ```
-
-=== "Criterios y reglas"
-
-    ```bash
-    curl -s "localhost:8080/api/v1/funkos?categoria=anime" | jq '.totalElements'   # 2
-    curl -s "localhost:8080/api/v1/funkos?nombre=man&precioMax=20" \
-      | jq '[.content[].nombre]'                                  # ["Spider-Man"]
-
-    # 409: borrar una categoría con funkos
-    curl -i -X DELETE localhost:8080/api/v1/categorias/1
-    # 409 · "No se puede borrar la categoría DISNEY: tiene 2 funkos asociados"
-
-    # 409: borrar un funko con stock
-    curl -i -X DELETE localhost:8080/api/v1/funkos/1              # 409
-
-    # 204: el que tiene cantidad 0 sí
-    curl -i -X DELETE localhost:8080/api/v1/funkos/6              # 204
-
-    # Y ya no aparece: borrado lógico
-    curl -s localhost:8080/api/v1/funkos | jq '[.content[].nombre] | index("Naruto")'
-    # null
-
-    # 400: categoría que no existe
-    curl -i -X POST localhost:8080/api/v1/funkos \
-      -H "Content-Type: application/json" \
-      -d '{"nombre":"Tarta","precio":9.99,"cantidad":1,"categoria":"COCINA"}'   # 400
-    ```
-
-=== "Contar las consultas"
-
-    ```bash
-    # Con @EntityGraph o JOIN FETCH
-    curl -s "localhost:8080/api/v1/funkos?size=20" > /dev/null
-    ```
-
-    En el log, **dos líneas** `Hibernate:`: la página y el `count`.
-
-    Quita el `JOIN FETCH` y usa `findByDeletedFalse`: **1 + 20**. Eso es el N+1, y es lo que se mira en la corrección.
-
-=== "El mismo código con PostgreSQL"
-
-    ```bash
-    docker compose up -d
-    SPRING_PROFILES_ACTIVE=postgres ./mvnw spring-boot:run
-    ```
-
-    ```bash
-    # Las MISMAS peticiones, contra otro motor
-    curl -s "localhost:8080/api/v1/funkos?page=0&size=2" | jq '.totalElements'   # 6
-    curl -i -X DELETE localhost:8080/api/v1/categorias/1                          # 409
-    curl -s "localhost:8080/api/v1/funkos?categoria=anime" | jq '.totalElements'  # 2
-    ```
-
-    Y las tablas creadas por Hibernate:
-
-    ```bash
-    docker compose exec postgres psql -U dwes -d funkos -c '\d funkos'
-    ```
-
-    ```
-     id          | bigint                      | not null
-     nombre      | character varying(100)      | not null
-     precio      | numeric(10,2)               | not null
-     categoria_id| bigint                      | not null
-     is_deleted  | boolean                     | not null
-    Indexes:
-        "funkos_pkey" PRIMARY KEY, btree (id)
-        "idx_funko_nombre" btree (nombre)
-    Foreign-key constraints:
-        "fk_funko_categoria" FOREIGN KEY (categoria_id) REFERENCES categorias(id)
-    ```
-
-    **`git diff src/main/java/` después de este paso: vacío.** Eso es el resultado de aprendizaje.
+    Se comprueba contando las líneas `Hibernate:` del log: con `?size=20` tienen que salir **dos**.
 
 ---
 
-# Proyecto B · La tienda
+## Paso 12 · Probarlo todo
 
-Dos entidades, el N+1 medido, la transacción de dos tablas y el bloqueo optimista.
-
-```
-GET    /api/v1/categorias        CRUD · GET /{id}/productos
-GET    /api/v1/productos         ?page= &size= &sort= &categoria= &nombre= &conStock=
-GET    /api/v1/productos/{id}
-POST   /api/v1/productos         · PATCH · DELETE (lógico)
-POST   /api/v1/productos/{id}/venta      ← toca las DOS entidades
+```bash
+./mvnw clean package
+java -jar target/funkos-api-0.0.1-SNAPSHOT.jar
 ```
 
-## Paso 1 · Las entidades, con `@Version`
+### 12.1 · El CRUD, lo que tiene que ir bien
 
-```java title="categorias/models/Categoria.java"
+```bash
+# ── Listar, paginado ──────────────────────────────────────────────────────
+curl -s "localhost:8080/api/v1/funkos?page=0&size=3" \
+  | jq '{total: .totalElements, paginas: .totalPages, pagina: .number,
+         nombres: [.content[].nombre]}'
+# { "total": 6, "paginas": 2, "pagina": 0,
+#   "nombres": ["Mickey Mouse","Stitch","Spider-Man"] }
+
+curl -s "localhost:8080/api/v1/funkos?page=1&size=3" | jq '[.content[].nombre]'
+# ["Iron Man","Goku","Naruto"]
+
+
+# ── Ordenar ───────────────────────────────────────────────────────────────
+curl -s "localhost:8080/api/v1/funkos?sort=precio,desc&size=3" \
+  | jq '[.content[] | {nombre, precio}]'
+# [ {"nombre":"Goku","precio":22.50}, {"nombre":"Iron Man","precio":21.50}, … ]
+
+curl -s "localhost:8080/api/v1/funkos?sort=categoria.nombre,asc&sort=precio,desc&size=6" \
+  | jq '[.content[] | {categoria, nombre}]'
+
+
+# ── Uno solo ──────────────────────────────────────────────────────────────
+curl -s localhost:8080/api/v1/funkos/1 | jq
+# { "id":1, "nombre":"Mickey Mouse", "precio":15.99, "cantidad":10,
+#   "categoria":"DISNEY", … }        ← el NOMBRE de la categoría
+
+
+# ── Crear ─────────────────────────────────────────────────────────────────
+curl -i -X POST localhost:8080/api/v1/funkos \
+  -H "Content-Type: application/json" \
+  -d '{"nombre":"Pikachu","precio":20.00,"cantidad":7,"categoria":"ANIME"}'
+# HTTP/1.1 201
+# Location: /api/v1/funkos/7
+
+
+# ── Reemplazar (PUT): cambia TODO ─────────────────────────────────────────
+curl -s -X PUT localhost:8080/api/v1/funkos/7 \
+  -H "Content-Type: application/json" \
+  -d '{"nombre":"Pikachu XL","precio":29.90,"cantidad":3,"categoria":"ANIME"}' \
+  | jq '{nombre, precio, cantidad}'
+
+
+# ── Modificar (PATCH): solo lo enviado ────────────────────────────────────
+curl -s -X PATCH localhost:8080/api/v1/funkos/7 \
+  -H "Content-Type: application/json" -d '{"precio":24.90}' \
+  | jq '{nombre, precio, cantidad}'
+# { "nombre":"Pikachu XL", "precio":24.90, "cantidad":3 }
+#    ↑ el nombre y la cantidad SE CONSERVAN
+
+
+# ── Borrar (lógico) ───────────────────────────────────────────────────────
+curl -i -X DELETE localhost:8080/api/v1/funkos/7
+# HTTP/1.1 204
+
+curl -s localhost:8080/api/v1/funkos | jq '[.content[].nombre] | index("Pikachu XL")'
+# null                                   ← ya no aparece
+
+
+# ── Categorías ────────────────────────────────────────────────────────────
+curl -s localhost:8080/api/v1/categorias | jq '[.content[] | {nombre, numeroDeFunkos}]'
+# [ {"nombre":"ANIME","numeroDeFunkos":2}, {"nombre":"DISNEY","numeroDeFunkos":2}, … ]
+
+curl -i -X POST localhost:8080/api/v1/categorias \
+  -H "Content-Type: application/json" -d '{"nombre":"videojuegos"}'
+# 201, y el nombre se guarda en MAYÚSCULAS
+
+curl -i -X DELETE localhost:8080/api/v1/categorias/5
+# 204 · la acabamos de crear y no tiene funkos
+
+
+# ── Persistencia ──────────────────────────────────────────────────────────
+# Para la aplicación (Ctrl+C), arráncala de nuevo y repite el primer curl:
+# los datos siguen ahí.
+```
+
+### 12.2 · Paginación, ordenación y criterios
+
+```bash
+# ── Filtros, por separado ─────────────────────────────────────────────────
+curl -s "localhost:8080/api/v1/funkos?categoria=anime" | jq '[.content[].nombre]'
+# ["Goku","Naruto"]                      ← no distingue mayúsculas
+
+curl -s "localhost:8080/api/v1/funkos?nombre=man" | jq '[.content[].nombre]'
+# ["Spider-Man","Iron Man"]              ← contiene
+
+curl -s "localhost:8080/api/v1/funkos?precioMax=18" | jq '[.content[] | {nombre, precio}]'
+
+
+# ── Y combinados ──────────────────────────────────────────────────────────
+curl -s "localhost:8080/api/v1/funkos?categoria=marvel&precioMax=20" \
+  | jq '[.content[].nombre]'
+# ["Spider-Man"]
+
+curl -s "localhost:8080/api/v1/funkos?nombre=a&categoria=anime&precioMax=20&sort=precio,asc" \
+  | jq '{total: .totalElements, nombres: [.content[].nombre]}'
+
+
+# ── El total es el de LO FILTRADO ─────────────────────────────────────────
+curl -s "localhost:8080/api/v1/funkos?categoria=anime&size=1" \
+  | jq '{totalElements, totalPages}'
+# { "totalElements": 2, "totalPages": 2 }     ← 2, no 6
+
+
+# ── Los casos límite ──────────────────────────────────────────────────────
+curl -s "localhost:8080/api/v1/funkos?page=500" | jq '{content, totalElements}'
+# { "content": [], "totalElements": 6 }       ← 200 con lista vacía, NO 404
+
+curl -s -o /dev/null -w "%{http_code}\n" "localhost:8080/api/v1/funkos?sort=inventado"
+# 200                                          ← lo filtra el sanear
+
+curl -s "localhost:8080/api/v1/funkos?size=99999" | jq '.pageable.pageSize'
+# 100                                          ← recortado
+
+
+# ── Contar consultas: que no haya N+1 ─────────────────────────────────────
+curl -s "localhost:8080/api/v1/funkos?size=20" > /dev/null
+# En el log tienen que salir DOS lineas "Hibernate:":
+#   la de la pagina (con el join) y la del count.
+# Si salen veintiuna, falta el fetch de la categoria.
+```
+
+### 12.3 · Lo que tiene que fallar
+
+```bash
+# ── 404 ───────────────────────────────────────────────────────────────────
+curl -i localhost:8080/api/v1/funkos/9999            # 404
+curl -i -X DELETE localhost:8080/api/v1/funkos/9999  # 404, NO 204
+curl -i localhost:8080/api/v1/categorias/9999        # 404
+
+
+# ── 400 · validación, con todos los campos a la vez ───────────────────────
+curl -s -X POST localhost:8080/api/v1/funkos \
+  -H "Content-Type: application/json" \
+  -d '{"nombre":"","precio":-1,"cantidad":-5,"categoria":""}' | jq
+# {
+#   "status": 400,
+#   "error": "Datos de entrada inválidos",
+#   "campos": {
+#     "nombre":    "El nombre es obligatorio",
+#     "precio":    "El precio tiene que ser mayor que 0",
+#     "cantidad":  "La cantidad no puede ser negativa",
+#     "categoria": "La categoría es obligatoria"
+#   }
+# }
+
+
+# ── 400 · la categoría no existe ──────────────────────────────────────────
+curl -i -X POST localhost:8080/api/v1/funkos \
+  -H "Content-Type: application/json" \
+  -d '{"nombre":"Totoro","precio":25.00,"cantidad":2,"categoria":"GHIBLI"}'
+# 400 · "La categoría 'GHIBLI' no existe"
+
+
+# ── 400 · el id no es un número ───────────────────────────────────────────
+curl -i localhost:8080/api/v1/funkos/abc
+# 400 · "El parámetro 'id' no tiene el tipo esperado"
+
+
+# ── 400 · JSON roto ───────────────────────────────────────────────────────
+curl -i -X POST localhost:8080/api/v1/funkos \
+  -H "Content-Type: application/json" -d '{"nombre": }'
+# 400 · "El cuerpo no es un JSON válido"
+
+
+# ── 409 · nombre repetido ─────────────────────────────────────────────────
+curl -i -X POST localhost:8080/api/v1/funkos \
+  -H "Content-Type: application/json" \
+  -d '{"nombre":"Goku","precio":30.00,"cantidad":1,"categoria":"ANIME"}'
+# 409 · "Ya existe un funko llamado Goku"
+
+
+# ── 409 · borrar una categoría con funkos ─────────────────────────────────
+curl -i -X DELETE localhost:8080/api/v1/categorias/1
+# 409 · "No se puede borrar la categoría DISNEY: tiene 2 funkos"
+
+
+# ── Y el que NO falla: editar sin cambiar el nombre ───────────────────────
+curl -s -o /dev/null -w "%{http_code}\n" -X PATCH localhost:8080/api/v1/funkos/5 \
+  -H "Content-Type: application/json" -d '{"nombre":"Goku","precio":23.00}'
+# 200                                    ← su propio nombre no es un conflicto
+```
+
+---
+
+## Paso 13 · Con PostgreSQL, y el `.jar`
+
+```bash
+docker compose up -d
+docker compose ps                                  # healthy
+
+SPRING_PROFILES_ACTIVE=postgres ./mvnw spring-boot:run
+```
+
+```bash
+# Las MISMAS peticiones, contra otro motor
+curl -s "localhost:8080/api/v1/funkos?size=3" | jq '.totalElements'      # 6
+curl -s "localhost:8080/api/v1/funkos?categoria=anime" | jq length        # 2
+curl -i -X DELETE localhost:8080/api/v1/categorias/1                      # 409
+```
+
+```bash
+# Y las tablas que ha creado Hibernate
+docker compose exec postgres psql -U dwes -d funkos -c '\d funkos'
+```
+
+```bash
+./mvnw clean package
+java -jar target/funkos-api-0.0.1-SNAPSHOT.jar
+java -jar target/funkos-api-0.0.1-SNAPSHOT.jar --spring.profiles.active=postgres
+```
+
+!!! success "`git diff src/main/java/` después de este paso: **vacío**"
+    Eso es el resultado de aprendizaje de la unidad. **El mismo Java, dos motores**, y lo único que cambia es un fichero de propiedades y el `data.sql`.
+
+!!! success "Comprueba el proyecto A"
+    **El CRUD**
+
+    - [ ] Los **diez endpoints** responden con el código correcto
+    - [ ] El `FunkoResponse` lleva el **nombre** de la categoría, no su id
+    - [ ] El PUT cambia todo; el **PATCH conserva** lo que no mandas
+    - [ ] El DELETE es **lógico**: el funko desaparece de los listados pero sigue en la tabla
+    - [ ] Editar un funko **sin cambiarle el nombre** devuelve 200, no 409
+
+    **Paginación y criterios**
+
+    - [ ] `?page=`, `?size=` y `?sort=` funcionan en los dos listados
+    - [ ] La respuesta trae `content`, `totalElements`, `totalPages`, `number` y `size`
+    - [ ] Los tres filtros funcionan **sueltos y combinados**
+    - [ ] `totalElements` es el total **de lo filtrado**
+    - [ ] `?page=500` → **200 con lista vacía** · `?sort=inventado` → **no 500** · `?size=99999` → recortado
+    - [ ] Listar 20 funkos son **2 consultas**, no 21
+
+    **Lo demás**
+
+    - [ ] Los datos **sobreviven** a parar y arrancar, y arranca dos veces seguidas
+    - [ ] Arranca **con H2 y con PostgreSQL**, y `git diff src/main/java/` sale vacío
+    - [ ] `grep -rn "FetchType.EAGER" src/main/java/` → **vacío**
+    - [ ] `grep -rn "ResponseEntity\|HttpStatus" src/main/java/**/services/` → **vacío**
+    - [ ] `grep -rn "@Autowired" src/main/java/` → **vacío**
+    - [ ] El `.jar` se genera y arranca
+
+---
+
+# Proyecto B · Discos
+
+Una API de discos, donde **cada disco tiene un artista y un sello discográfico**. Son **dos relaciones 1:N sobre la misma entidad central**.
+
+```
+GET    /api/v1/discos          ?page= &size= &sort= &artista= &sello= &titulo= &anioMin=
+GET    /api/v1/discos/{id}
+POST   /api/v1/discos
+PUT    /api/v1/discos/{id}
+PATCH  /api/v1/discos/{id}
+DELETE /api/v1/discos/{id}     ← borrado lógico
+
+GET    /api/v1/artistas        ?page= &size= &sort= &pais=
+GET    /api/v1/artistas/{id}   · POST · DELETE
+
+GET    /api/v1/sellos          ?page= &size= &sort= &activo=
+GET    /api/v1/sellos/{id}     · POST · DELETE
+```
+
+| Paso | Qué se hace | Lo nuevo frente al proyecto A |
+|:-:|---|---|
+| **1** | El proyecto y el modelo de datos | **Tres tablas** |
+| **2** | Las entidades, con **dos `@ManyToOne`** | ✅ |
+| **3** | Los datos de prueba | |
+| **4** | Los repositorios, con **`@EntityGraph` doble** | ✅ |
+| **5** | DTOs y mapeadores | |
+| **6** | El servicio: CRUD y **dos relaciones que resolver** | ✅ |
+| **7** | Los controladores | |
+| **8** | **Cuatro filtros**, dos de ellos navegando relaciones | ✅ |
+| **9** | Probarlo todo |  |
+| **10** | PostgreSQL y el `.jar` | |
+
+---
+
+## Paso 1 · El proyecto y el modelo de datos
+
+```bash
+curl https://start.spring.io/starter.zip \
+  -d dependencies=web,validation,data-jpa,h2,postgresql,devtools \
+  -d type=maven-project -d javaVersion=25 -d bootVersion=3.5.6 \
+  -d groupId=es.iesx -d artifactId=discos-api -d packageName=es.iesx.discos \
+  -o discos-api.zip && unzip discos-api.zip -d discos-api && cd discos-api
+```
+
+**La configuración es la misma del proyecto A**, cambiando `funkos` por `discos` en la URL de la base de datos.
+
+```mermaid
+erDiagram
+    ARTISTAS ||--o{ DISCOS : "graba"
+    SELLOS   ||--o{ DISCOS : "edita"
+
+    ARTISTAS {
+        bigint id PK
+        varchar_120 nombre "UNIQUE"
+        varchar_60 pais
+    }
+
+    SELLOS {
+        bigint id PK
+        varchar_80 nombre "UNIQUE"
+        boolean activo
+    }
+
+    DISCOS {
+        bigint id PK
+        varchar_200 titulo
+        int anio
+        decimal precio
+        bigint artista_id FK
+        bigint sello_id FK
+        boolean is_deleted
+        timestamp created_at
+        timestamp updated_at
+    }
+```
+
+!!! success "Dos 1:N, no una N:M"
+    `discos` tiene **dos claves ajenas**, una a cada tabla. En las entidades eso son **dos `@ManyToOne`**, y ya está: no hay tabla intermedia ni `@ManyToMany`.
+
+    | | |
+    |---|---|
+    | Un disco | tiene **un** artista y **un** sello |
+    | Un artista | tiene **muchos** discos |
+    | Un sello | tiene **muchos** discos |
+
+---
+
+## Paso 2 · Las entidades, con dos `@ManyToOne`
+
+```java title="artistas/models/Artista.java"
+package es.iesx.discos.artistas.models;
+
+import jakarta.persistence.*;
+
 @Entity
-@Table(name = "categorias")
-public class Categoria {
+@Table(name = "artistas")
+public class Artista {
 
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 40)
+    @Column(nullable = false, unique = true, length = 120)
     private String nombre;
 
-    @Column(name = "unidades_vendidas", nullable = false)
-    private Integer unidadesVendidas = 0;
+    @Column(nullable = false, length = 60)
+    private String pais;
 
-    @Column(name = "is_deleted", nullable = false)
-    private boolean deleted = false;
+    protected Artista() {}
 
-    protected Categoria() {}
+    public Artista(String nombre, String pais) {
+        this.nombre = nombre;
+        this.pais = pais;
+    }
 
-    public Categoria(String nombre) { this.nombre = nombre; }
+    public Long getId()       { return id; }
+    public String getNombre() { return nombre; }
+    public String getPais()   { return pais; }
 
-    public Long getId()               { return id; }
-    public String getNombre()         { return nombre; }
-    public Integer getUnidadesVendidas() { return unidadesVendidas; }
-    public boolean isDeleted()        { return deleted; }
-
-    public void setNombre(String nombre)    { this.nombre = nombre; }
-    public void setDeleted(boolean borrado) { this.deleted = borrado; }
+    public void setNombre(String nombre) { this.nombre = nombre; }
+    public void setPais(String pais)     { this.pais = pais; }
 }
 ```
 
-```java title="productos/models/Producto.java"
-@Entity
-@Table(name = "productos", indexes = {
-        @Index(name = "idx_producto_nombre",  columnList = "nombre"),
-        @Index(name = "idx_producto_deleted", columnList = "is_deleted")
-})
-public class Producto {
+```java title="sellos/models/Sello.java"
+package es.iesx.discos.sellos.models;
 
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+import jakarta.persistence.*;
+
+@Entity
+@Table(name = "sellos")
+public class Sello {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 20)
-    private String sku;
-
-    @Column(nullable = false, length = 150)
+    @Column(nullable = false, unique = true, length = 80)
     private String nombre;
+
+    @Column(nullable = false)
+    private boolean activo = true;
+
+    protected Sello() {}
+
+    public Sello(String nombre) {
+        this.nombre = nombre;
+    }
+
+    public Long getId()       { return id; }
+    public String getNombre() { return nombre; }
+    public boolean isActivo() { return activo; }
+
+    public void setNombre(String nombre)   { this.nombre = nombre; }
+    public void setActivo(boolean activo)  { this.activo = activo; }
+}
+```
+
+```java title="discos/models/Disco.java"
+package es.iesx.discos.discos.models;
+
+import es.iesx.discos.artistas.models.Artista;
+import es.iesx.discos.sellos.models.Sello;
+import jakarta.persistence.*;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "discos", indexes = {
+        @Index(name = "idx_disco_titulo",  columnList = "titulo"),
+        @Index(name = "idx_disco_deleted", columnList = "is_deleted")
+})
+public class Disco {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, length = 200)
+    private String titulo;
+
+    @Column(nullable = false)
+    private Integer anio;
 
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal precio;
 
-    @Column(nullable = false)
-    private Integer stock;
-
+    /** RELACION 1 · el artista que lo graba. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "categoria_id", nullable = false,
-                foreignKey = @ForeignKey(name = "fk_producto_categoria"))
-    private Categoria categoria;
+    @JoinColumn(name = "artista_id", nullable = false,
+                foreignKey = @ForeignKey(name = "fk_disco_artista"))
+    private Artista artista;
+
+    /** RELACION 2 · el sello que lo edita. */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "sello_id", nullable = false,
+                foreignKey = @ForeignKey(name = "fk_disco_sello"))
+    private Sello sello;
 
     @Column(name = "is_deleted", nullable = false)
     private boolean deleted = false;
@@ -1155,463 +1700,874 @@ public class Producto {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt = LocalDateTime.now();
 
-    /** Bloqueo optimista: dos ediciones a la vez → la segunda falla. */
-    @Version
-    private Long version;
+    protected Disco() {}
 
-    protected Producto() {}
-
-    public Producto(String sku, String nombre, BigDecimal precio,
-                    Integer stock, Categoria categoria) {
-        this.sku = sku;
-        this.nombre = nombre;
+    public Disco(String titulo, Integer anio, BigDecimal precio,
+                 Artista artista, Sello sello) {
+        this.titulo = titulo;
+        this.anio = anio;
         this.precio = precio;
-        this.stock = stock;
-        this.categoria = categoria;
+        this.artista = artista;
+        this.sello = sello;
     }
 
     @PreUpdate
     void alActualizar() { this.updatedAt = LocalDateTime.now(); }
 
-    // getters y los setters de nombre, precio, stock, categoria y deleted…
+    public Long getId()                 { return id; }
+    public String getTitulo()           { return titulo; }
+    public Integer getAnio()            { return anio; }
+    public BigDecimal getPrecio()       { return precio; }
+    public Artista getArtista()         { return artista; }
+    public Sello getSello()             { return sello; }
+    public boolean isDeleted()          { return deleted; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
+
+    public void setTitulo(String titulo)      { this.titulo = titulo; }
+    public void setAnio(Integer anio)         { this.anio = anio; }
+    public void setPrecio(BigDecimal precio)  { this.precio = precio; }
+    public void setArtista(Artista artista)   { this.artista = artista; }
+    public void setSello(Sello sello)         { this.sello = sello; }
+    public void setDeleted(boolean borrado)   { this.deleted = borrado; }
 }
 ```
 
-!!! danger "`@Version`: el bug silencioso que evita"
-    Hibernate añade `AND version = ?` a cada `UPDATE` e incrementa el número. Si otro ya lo había cambiado, el `UPDATE` afecta a **0 filas** y lanza `ObjectOptimisticLockingFailureException`.
+!!! success "Es exactamente lo mismo que el proyecto A, dos veces"
+    Dos `@ManyToOne`, los dos `LAZY`, los dos `optional = false`, cada uno con su `@JoinColumn` y su clave ajena con nombre.
 
-    **Sin esto, el último en guardar pisa los cambios del primero y nadie se entera.** Se llama *lost update*, y es el clásico de un panel con dos personas trabajando.
+    **El constructor ahora recibe las dos entidades ya resueltas**: el servicio busca el artista y el sello antes de construir el disco.
 
-    Se traduce a un **409** con un mensaje útil:
+---
 
+## Paso 3 · Los datos de prueba
+
+```sql title="src/main/resources/data.sql — H2"
+MERGE INTO artistas (id, nombre, pais) KEY(id) VALUES
+  (1, 'Rosalía',          'España'),
+  (2, 'Daft Punk',        'Francia'),
+  (3, 'Radiohead',        'Reino Unido'),
+  (4, 'Natalia Lafourcade','México');
+
+MERGE INTO sellos (id, nombre, activo) KEY(id) VALUES
+  (1, 'Sony Music',   true),
+  (2, 'Warner',       true),
+  (3, 'XL Recordings',true),
+  (4, 'Sello Extinto',false);
+
+MERGE INTO discos (id, titulo, anio, precio, artista_id, sello_id,
+                   is_deleted, created_at, updated_at) KEY(id) VALUES
+  (1, 'El Mal Querer',     2018, 18.90, 1, 1, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (2, 'Motomami',          2022, 21.50, 1, 1, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (3, 'Discovery',         2001, 24.00, 2, 2, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (4, 'Random Access Memories', 2013, 27.90, 2, 2, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (5, 'OK Computer',       1997, 22.00, 3, 3, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (6, 'In Rainbows',       2007, 19.95, 3, 3, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (7, 'Musas',             2017, 16.50, 4, 2, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+
+ALTER TABLE artistas ALTER COLUMN id RESTART WITH 5;
+ALTER TABLE sellos   ALTER COLUMN id RESTART WITH 5;
+ALTER TABLE discos   ALTER COLUMN id RESTART WITH 8;
+```
+
+```sql title="src/main/resources/data-postgres.sql — PostgreSQL"
+INSERT INTO artistas (id, nombre, pais) VALUES
+  (1, 'Rosalía', 'España'), (2, 'Daft Punk', 'Francia'),
+  (3, 'Radiohead', 'Reino Unido'), (4, 'Natalia Lafourcade', 'México')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO sellos (id, nombre, activo) VALUES
+  (1, 'Sony Music', true), (2, 'Warner', true),
+  (3, 'XL Recordings', true), (4, 'Sello Extinto', false)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO discos (id, titulo, anio, precio, artista_id, sello_id,
+                    is_deleted, created_at, updated_at) VALUES
+  (1, 'El Mal Querer', 2018, 18.90, 1, 1, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (2, 'Motomami',      2022, 21.50, 1, 1, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (3, 'Discovery',     2001, 24.00, 2, 2, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (4, 'Random Access Memories', 2013, 27.90, 2, 2, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (5, 'OK Computer',   1997, 22.00, 3, 3, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (6, 'In Rainbows',   2007, 19.95, 3, 3, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (7, 'Musas',         2017, 16.50, 4, 2, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+ON CONFLICT (id) DO NOTHING;
+
+SELECT setval('artistas_id_seq', (SELECT COALESCE(MAX(id),0)+1 FROM artistas), false);
+SELECT setval('sellos_id_seq',   (SELECT COALESCE(MAX(id),0)+1 FROM sellos),   false);
+SELECT setval('discos_id_seq',   (SELECT COALESCE(MAX(id),0)+1 FROM discos),   false);
+```
+
+---
+
+## Paso 4 · Los repositorios, con `@EntityGraph` doble
+
+```java title="artistas/repositories/ArtistasRepository.java"
+public interface ArtistasRepository extends JpaRepository<Artista, Long> {
+
+    Optional<Artista> findByNombreIgnoreCase(String nombre);
+
+    boolean existsByNombreIgnoreCase(String nombre);
+
+    Page<Artista> findByPaisIgnoreCase(String pais, Pageable pageable);
+}
+```
+
+```java title="sellos/repositories/SellosRepository.java"
+public interface SellosRepository extends JpaRepository<Sello, Long> {
+
+    Optional<Sello> findByNombreIgnoreCase(String nombre);
+
+    boolean existsByNombreIgnoreCase(String nombre);
+
+    Page<Sello> findByActivo(boolean activo, Pageable pageable);
+}
+```
+
+```java title="discos/repositories/DiscosRepository.java"
+public interface DiscosRepository
+        extends JpaRepository<Disco, Long>,
+                JpaSpecificationExecutor<Disco> {
+
+    Optional<Disco> findByIdAndDeletedFalse(Long id);
+
+    boolean existsByTituloIgnoreCaseAndArtistaIdAndDeletedFalse(String titulo, Long artistaId);
+
+    long countByArtistaIdAndDeletedFalse(Long artistaId);
+
+    long countBySelloIdAndDeletedFalse(Long selloId);
+
+    /** Trae LAS DOS relaciones en la misma consulta. */
+    @EntityGraph(attributePaths = {"artista", "sello"})
+    Page<Disco> findByDeletedFalse(Pageable pageable);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+           UPDATE Disco d
+              SET d.deleted = true, d.updatedAt = CURRENT_TIMESTAMP
+            WHERE d.id = :id AND d.deleted = false
+           """)
+    int borradoLogico(@Param("id") Long id);
+}
+```
+
+!!! danger "El `@EntityGraph` tiene que traer LAS DOS"
+    El mapeador va a leer `getArtista().getNombre()` **y** `getSello().getNombre()`. Con 20 discos:
+
+    | | Consultas |
+    |---|:-:|
+    | Sin `@EntityGraph` | **1 + 20 + 20 = 41** |
+    | Con solo `{"artista"}` | 1 + 20 = **21** |
+    | Con `{"artista", "sello"}` | **2** (la página y el `count`) |
+
+    Se cuenta con `show-sql=true` y `?size=20`. **Es el ítem que más distingue este proyecto.**
+
+!!! success "El nombre largo que parece raro"
     ```java
-    @ResponseStatus(HttpStatus.CONFLICT)
-    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
-    public Map<String, Object> conflictoDeEdicion(ObjectOptimisticLockingFailureException ex) {
-        return Map.of("status", 409,
-                "error", "Otro usuario ha modificado este producto. "
-                       + "Recarga los datos y vuelve a intentarlo.");
+    boolean existsByTituloIgnoreCaseAndArtistaIdAndDeletedFalse(String titulo, Long artistaId);
+    ```
+
+    Se lee: *«existe algún disco con ese título, del artista con ese id, no borrado»*. **Dos artistas sí pueden tener un disco con el mismo título**; el mismo artista, no.
+
+---
+
+## Paso 5 · DTOs y mapeadores
+
+```java title="discos/dto/"
+public record DiscoResponse(
+        Long id, String titulo, Integer anio, BigDecimal precio,
+        String artista, String sello,
+        LocalDateTime createdAt, LocalDateTime updatedAt) {}
+
+public record DiscoCreateRequest(
+        @NotBlank @Size(max = 200) String titulo,
+
+        @NotNull @Min(value = 1900, message = "El año no puede ser anterior a 1900")
+        @Max(value = 2100) Integer anio,
+
+        @NotNull @DecimalMin(value = "0.0", inclusive = false) BigDecimal precio,
+
+        @NotBlank(message = "El artista es obligatorio") String artista,
+        @NotBlank(message = "El sello es obligatorio")   String sello) {}
+
+public record DiscoUpdateRequest(
+        @Size(max = 200) String titulo,
+        @Min(1900) @Max(2100) Integer anio,
+        @DecimalMin(value = "0.0", inclusive = false) BigDecimal precio,
+        String artista,
+        String sello) {}
+```
+
+```java title="artistas/dto/ y sellos/dto/"
+public record ArtistaResponse(Long id, String nombre, String pais, long numeroDeDiscos) {}
+public record ArtistaCreateRequest(
+        @NotBlank @Size(max = 120) String nombre,
+        @NotBlank @Size(max = 60)  String pais) {}
+
+public record SelloResponse(Long id, String nombre, boolean activo, long numeroDeDiscos) {}
+public record SelloCreateRequest(@NotBlank @Size(max = 80) String nombre) {}
+```
+
+```java title="discos/mappers/DiscoMapper.java"
+@Component
+public class DiscoMapper {
+
+    /** Toca LAS DOS relaciones: se llama dentro de la transaccion. */
+    public DiscoResponse toResponse(Disco d) {
+        return new DiscoResponse(
+                d.getId(), d.getTitulo(), d.getAnio(), d.getPrecio(),
+                d.getArtista().getNombre(),
+                d.getSello().getNombre(),
+                d.getCreatedAt(), d.getUpdatedAt());
     }
-    ```
 
-## Paso 2 · Los repositorios y el N+1
+    public List<DiscoResponse> toResponse(List<Disco> discos) {
+        return discos.stream().map(this::toResponse).toList();
+    }
 
-```java title="productos/repositories/ProductosRepository.java"
-public interface ProductosRepository
-        extends JpaRepository<Producto, Long>, JpaSpecificationExecutor<Producto> {
+    /** POST: el servicio ya ha resuelto el artista Y el sello. */
+    public Disco toModel(DiscoCreateRequest r, Artista artista, Sello sello) {
+        return new Disco(r.titulo().trim(), r.anio(), r.precio(), artista, sello);
+    }
 
-    Optional<Producto> findByIdAndDeletedFalse(Long id);
-    boolean            existsBySkuIgnoreCase(String sku);
-    long               countByCategoriaIdAndDeletedFalse(Long categoriaId);
+    /** PUT */
+    public void reemplazar(Disco d, DiscoCreateRequest r, Artista artista, Sello sello) {
+        d.setTitulo(r.titulo().trim());
+        d.setAnio(r.anio());
+        d.setPrecio(r.precio());
+        d.setArtista(artista);
+        d.setSello(sello);
+    }
 
-    /** Lista paginada CON la categoría: 2 consultas, no 1+N. */
-    @EntityGraph(attributePaths = {"categoria"})
-    Page<Producto> findByDeletedFalse(Pageable pageable);
-
-    /** Descuenta SOLO si hay suficiente. Devuelve las filas afectadas. */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-           UPDATE Producto p
-              SET p.stock = p.stock - :cantidad, p.updatedAt = CURRENT_TIMESTAMP
-            WHERE p.id = :id AND p.stock >= :cantidad
-           """)
-    int descontarStock(@Param("id") Long id, @Param("cantidad") int cantidad);
+    /** PATCH: null significa "no lo cambies", tambien en las dos relaciones. */
+    public void parchear(Disco d, DiscoUpdateRequest r, Artista artista, Sello sello) {
+        if (r.titulo() != null) d.setTitulo(r.titulo().trim());
+        if (r.anio()   != null) d.setAnio(r.anio());
+        if (r.precio() != null) d.setPrecio(r.precio());
+        if (artista    != null) d.setArtista(artista);
+        if (sello      != null) d.setSello(sello);
+    }
 }
 ```
 
-```java title="categorias/repositories/CategoriasRepository.java"
-public interface CategoriasRepository extends JpaRepository<Categoria, Long> {
+```java title="artistas/mappers/ y sellos/mappers/"
+@Component
+public class ArtistaMapper {
+    public ArtistaResponse toResponse(Artista a, long numeroDeDiscos) {
+        return new ArtistaResponse(a.getId(), a.getNombre(), a.getPais(), numeroDeDiscos);
+    }
+    public Artista toModel(ArtistaCreateRequest r) {
+        return new Artista(r.nombre().trim(), r.pais().trim());
+    }
+}
 
-    Optional<Categoria> findByNombreIgnoreCaseAndDeletedFalse(String nombre);
-    List<Categoria>     findByDeletedFalse();
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-           UPDATE Categoria c SET c.unidadesVendidas = c.unidadesVendidas + :cantidad
-            WHERE c.id = :id
-           """)
-    int sumarVendidas(@Param("id") Long id, @Param("cantidad") int cantidad);
+@Component
+public class SelloMapper {
+    public SelloResponse toResponse(Sello s, long numeroDeDiscos) {
+        return new SelloResponse(s.getId(), s.getNombre(), s.isActivo(), numeroDeDiscos);
+    }
+    public Sello toModel(SelloCreateRequest r) {
+        return new Sello(r.nombre().trim());
+    }
 }
 ```
 
-### Las dos formas de evitar el N+1, y cuál elegir
+---
 
-=== "`@EntityGraph` ✅ para relaciones `@ManyToOne`"
+## Paso 6 · El servicio: dos relaciones que resolver
 
-    ```java
-    @EntityGraph(attributePaths = {"categoria"})
-    Page<Producto> findByDeletedFalse(Pageable pageable);
-    ```
+**Las reglas del proyecto B:**
 
-    Una línea, se combina con **cualquier** consulta derivada, y **funciona con `Pageable`**.
+| | Regla | Código |
+|:-:|---|:-:|
+| **R1** | `titulo` no vacío · `anio` entre 1900 y 2100 · `precio` > 0 · artista y sello obligatorios | **400** |
+| **R2** | El mismo artista no puede tener **dos discos con el mismo título** | **409** |
+| **R3** | El artista y el sello **tienen que existir** | **400** |
+| **R4** | **No se puede publicar en un sello inactivo** | **409** |
+| **R5** | No se borra un artista o un sello **que tenga discos** · el borrado de discos es **lógico** | **409** |
+| **R6** | Un `id` que no existe | **404** |
 
-=== "`JOIN FETCH` para controlar el JPQL"
+```java title="discos/services/DiscosService.java"
+public interface DiscosService {
 
-    ```java
-    @Query(value      = "SELECT p FROM Producto p JOIN FETCH p.categoria WHERE p.deleted = false",
-           countQuery = "SELECT count(p) FROM Producto p WHERE p.deleted = false")
-    Page<Producto> findAllConCategoria(Pageable pageable);
-    ```
+    Page<DiscoResponse> findAll(Pageable pageable);
 
-    Hace falta el **`countQuery`**: sin él, Hibernate intenta contar sobre la consulta con el fetch.
+    /** El listado con los cuatro filtros opcionales (paso 8). */
+    Page<DiscoResponse> buscar(Optional<String> artista,
+                               Optional<String> sello,
+                               Optional<String> titulo,
+                               Optional<Integer> anioMin,
+                               Pageable pageable);
 
-!!! danger "`JOIN FETCH` de una COLECCIÓN con `Pageable` no se puede"
-    ```
-    HHH90003004: firstResult/maxResults specified with collection fetch; applying in memory
-    ```
+    DiscoResponse findById(Long id);
+    DiscoResponse save(DiscoCreateRequest request);
+    DiscoResponse replace(Long id, DiscoCreateRequest request);
+    DiscoResponse update(Long id, DiscoUpdateRequest request);
+    void deleteById(Long id);
+}
+```
 
-    Hibernate **trae la tabla entera y pagina en memoria**, que es justo lo que querías evitar.
+```java title="discos/services/DiscosServiceImpl.java"
+package es.iesx.discos.discos.services;
 
-    | | Con `Pageable` |
-    |---|---|
-    | `@ManyToOne` (una categoría) | **Sí**: `@EntityGraph` o `JOIN FETCH` |
-    | `@OneToMany` (una lista) | **No**: carga la lista en otra consulta |
+import ...
 
-## Paso 3 · La venta: la transacción de dos entidades
+@Service
+public class DiscosServiceImpl implements DiscosService {
 
-```java title="productos/services/ProductosServiceImpl.java"
-/**
- * Vende unidades: descuenta el stock del producto y suma al contador
- * de su categoría. Las dos cosas, o ninguna.
- */
+    private static final Logger log = LoggerFactory.getLogger(DiscosServiceImpl.class);
+
+    private final DiscosRepository repositorio;
+    private final ArtistasRepository artistasRepository;
+    private final SellosRepository sellosRepository;
+    private final DiscoMapper mapper;
+
+    public DiscosServiceImpl(DiscosRepository repositorio,
+                             ArtistasRepository artistasRepository,
+                             SellosRepository sellosRepository,
+                             DiscoMapper mapper) {
+        this.repositorio = repositorio;
+        this.artistasRepository = artistasRepository;
+        this.sellosRepository = sellosRepository;
+        this.mapper = mapper;
+    }
+
+    // ─────────────────────────── LECTURAS ───────────────────────────
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<DiscoResponse> findAll(Pageable pageable) {
+        return repositorio.findByDeletedFalse(pageable).map(mapper::toResponse);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DiscoResponse findById(Long id) {
+        return mapper.toResponse(repositorio.findByIdAndDeletedFalse(id)
+                .orElseThrow(() -> new DiscoNotFoundException(id)));
+    }
+
+    // ─────────────────────────── ESCRITURAS ─────────────────────────
+
+    /** POST */
+    @Override
+    @Transactional
+    public DiscoResponse save(DiscoCreateRequest request) {
+
+        // R3 · las DOS relaciones tienen que existir
+        var artista = buscarArtista(request.artista());
+        var sello   = buscarSello(request.sello());
+
+        // R4 · el sello tiene que estar activo
+        comprobarSelloActivo(sello);
+
+        // R2 · ese artista no puede repetir titulo
+        if (repositorio.existsByTituloIgnoreCaseAndArtistaIdAndDeletedFalse(
+                request.titulo(), artista.getId())) {
+            throw new DiscoConflictException(
+                    "%s ya tiene un disco titulado %s"
+                            .formatted(artista.getNombre(), request.titulo()));
+        }
+
+        var guardado = repositorio.save(mapper.toModel(request, artista, sello));
+
+        log.info("Disco creado: {} ({})", guardado.getTitulo(), guardado.getId());
+        return mapper.toResponse(guardado);
+    }
+
+    /** PUT */
+    @Override
+    @Transactional
+    public DiscoResponse replace(Long id, DiscoCreateRequest request) {
+
+        var disco   = buscarDisco(id);
+        var artista = buscarArtista(request.artista());
+        var sello   = buscarSello(request.sello());
+
+        comprobarSelloActivo(sello);
+
+        boolean cambiaDeTituloOArtista =
+                !disco.getTitulo().equalsIgnoreCase(request.titulo())
+                        || !disco.getArtista().getId().equals(artista.getId());
+
+        if (cambiaDeTituloOArtista
+                && repositorio.existsByTituloIgnoreCaseAndArtistaIdAndDeletedFalse(
+                        request.titulo(), artista.getId())) {
+            throw new DiscoConflictException(
+                    "%s ya tiene un disco titulado %s"
+                            .formatted(artista.getNombre(), request.titulo()));
+        }
+
+        mapper.reemplazar(disco, request, artista, sello);
+        return mapper.toResponse(disco);           // dirty checking
+    }
+
+    /** PATCH: las dos relaciones son opcionales */
+    @Override
+    @Transactional
+    public DiscoResponse update(Long id, DiscoUpdateRequest request) {
+
+        var disco = buscarDisco(id);
+
+        Artista artista = request.artista() == null ? null : buscarArtista(request.artista());
+        Sello   sello   = request.sello()   == null ? null : buscarSello(request.sello());
+
+        if (sello != null) comprobarSelloActivo(sello);
+
+        mapper.parchear(disco, request, artista, sello);
+        return mapper.toResponse(disco);
+    }
+
+    /** DELETE: borrado LOGICO */
+    @Override
+    @Transactional
+    public void deleteById(Long id) {
+        var disco = buscarDisco(id);
+        repositorio.borradoLogico(disco.getId());
+        log.info("Disco borrado (lógico): {}", id);
+    }
+
+    // ─────────────────────────── AUXILIARES ─────────────────────────
+
+    private Disco buscarDisco(Long id) {
+        return repositorio.findByIdAndDeletedFalse(id)
+                .orElseThrow(() -> new DiscoNotFoundException(id));
+    }
+
+    private Artista buscarArtista(String nombre) {
+        return artistasRepository.findByNombreIgnoreCase(nombre)
+                .orElseThrow(() -> new DiscoBadRequestException(
+                        "El artista '" + nombre + "' no existe"));
+    }
+
+    private Sello buscarSello(String nombre) {
+        return sellosRepository.findByNombreIgnoreCase(nombre)
+                .orElseThrow(() -> new DiscoBadRequestException(
+                        "El sello '" + nombre + "' no existe"));
+    }
+
+    /** R4 · regla de negocio: no se publica en un sello cerrado. */
+    private void comprobarSelloActivo(Sello sello) {
+        if (!sello.isActivo()) {
+            throw new DiscoConflictException(
+                    "El sello " + sello.getNombre() + " ya no está activo");
+        }
+    }
+}
+```
+
+```java title="artistas/services/ArtistasServiceImpl.java (el borrado, R5)"
 @Override
 @Transactional
-public ProductoResponse vender(Long id, VentaRequest request) {
+public void deleteById(Long id) {
+    var artista = repositorio.findById(id)
+            .orElseThrow(() -> new ArtistaNotFoundException(id));
 
-    var producto = repositorio.findByIdAndDeletedFalse(id)
-            .orElseThrow(() -> new ProductoNotFoundException(id));
+    long discos = discosRepository.countByArtistaIdAndDeletedFalse(id);
+    if (discos > 0) {
+        throw new ArtistaConflictException(
+                "No se puede borrar a %s: tiene %d discos"
+                        .formatted(artista.getNombre(), discos));
+    }
 
-    // 1 · descontar de forma atómica
-    if (repositorio.descontarStock(id, request.cantidad()) == 0)
-        throw new ProductoConflictException(
-                "Stock insuficiente de %s: piden %d, hay %d"
-                        .formatted(producto.getNombre(), request.cantidad(),
-                                   producto.getStock()));
-
-    // 2 · sumar al contador de la categoría
-    categoriasRepository.sumarVendidas(producto.getCategoria().getId(), request.cantidad());
-
-    log.info("Vendidas {} unidades de {}", request.cantidad(), producto.getSku());
-
-    return mapper.toResponse(repositorio.findByIdAndDeletedFalse(id).orElseThrow());
+    repositorio.deleteById(id);
 }
 ```
 
-!!! danger "El `@Transactional` es todo el proyecto en una anotación"
-    Si el paso 2 falla después del paso 1, el `rollback` deshace el descuento de stock.
+!!! success "Lo que cambia respecto al proyecto A"
+    | | Proyecto A | Proyecto B |
+    |---|---|---|
+    | Relaciones que resolver | Una (`buscarCategoria`) | **Dos** (`buscarArtista` y `buscarSello`) |
+    | En el PATCH | Una puede venir `null` | **Las dos** pueden venir `null`, por separado |
+    | Regla de unicidad | Un nombre global | **Título + artista**: dos campos a la vez |
+    | Regla extra | — | **El sello tiene que estar activo** |
 
-    **Sin `@Transactional`**, cada `update()` se confirma solo: el stock queda descontado y el contador sin subir. **Has perdido stock sin vender nada, y nadie recibe ningún error.**
+    **Y el patrón es idéntico:** buscar → comprobar reglas → mapear → dejar que Hibernate persista.
 
-!!! danger "Y el `AND stock >= :cantidad`"
-    === "❌ Mal: leer, comprobar, escribir"
+---
 
-        ```java
-        var p = repositorio.findByIdAndDeletedFalse(id).orElseThrow();
-        if (p.getStock() < cantidad) throw new ProductoConflictException("Sin stock");
-        p.setStock(p.getStock() - cantidad);
-        ```
+## Paso 7 · Los controladores
 
-        Entre el `if` y el guardado **cabe otra petición**: las dos leen 5, las dos venden 3, el stock acaba en **−1**.
+Mismos que el proyecto A, con un `sanear(...)` por controlador:
 
-        **Con JPA es más fácil caer en esto**, porque el `setStock` parece inofensivo: no hay un `UPDATE` visible que te haga pensar.
+```java title="discos/controllers/DiscosRestController.java"
+@RestController
+@RequestMapping("${api.path:/api}/${api.version:v1}/discos")
+public class DiscosRestController {
 
-    === "✅ Bien: una sentencia atómica"
+    private final DiscosService servicio;
 
-        ```java
-        if (repositorio.descontarStock(id, cantidad) == 0)
-            throw new ProductoConflictException("Stock insuficiente…");
-        ```
+    public DiscosRestController(DiscosService servicio) {
+        this.servicio = servicio;
+    }
 
-        La base de datos garantiza que nadie se cuela, y las **0 filas afectadas** son la señal.
+    @GetMapping
+    public ResponseEntity<Page<DiscoResponse>> buscar(
+            @RequestParam Optional<String> artista,
+            @RequestParam Optional<String> sello,
+            @RequestParam Optional<String> titulo,
+            @RequestParam Optional<Integer> anioMin,
+            @PageableDefault(size = 20, sort = "id") Pageable pageable) {
 
-### Las tres trampas de `@Transactional`
+        return ResponseEntity.ok(
+                servicio.buscar(artista, sello, titulo, anioMin, sanear(pageable)));
+    }
 
-| | Qué pasa |
-|---|---|
-| **Solo revierte con `RuntimeException`** | Una comprobada (`IOException`) **confirma** la transacción a medias. Si las capturas: `@Transactional(rollbackFor = Exception.class)` |
-| **Si capturas la excepción dentro, no hay *rollback*** | Tiene que **salir** del método transaccional |
-| **Funciona por proxy** | `this.vender(...)` desde otro método del mismo bean **no abre transacción**. Igual que `@Cacheable` |
+    @GetMapping("/{id}")
+    public ResponseEntity<DiscoResponse> findById(@PathVariable Long id) {
+        return ResponseEntity.ok(servicio.findById(id));
+    }
 
-## Paso 4 · Paginación, orden y filtros
+    @PostMapping
+    public ResponseEntity<DiscoResponse> save(@Valid @RequestBody DiscoCreateRequest dto) {
+        var creado = servicio.save(dto);
+        return ResponseEntity.created(URI.create("/api/v1/discos/" + creado.id())).body(creado);
+    }
 
-El listado de productos es el que más se pide y el que más crece: va paginado desde el primer día.
+    @PutMapping("/{id}")
+    public ResponseEntity<DiscoResponse> replace(
+            @PathVariable Long id, @Valid @RequestBody DiscoCreateRequest dto) {
+        return ResponseEntity.ok(servicio.replace(id, dto));
+    }
 
-!!! success "Igual que en el proyecto A, con una diferencia"
-    Aquí el mapeador toca `getCategoria().getNombre()`, así que **la consulta paginada tiene que traer la categoría en la misma consulta**: por eso aparece el `@EntityGraph`, que en el proyecto A no hacía falta.
+    @PatchMapping("/{id}")
+    public ResponseEntity<DiscoResponse> update(
+            @PathVariable Long id, @Valid @RequestBody DiscoUpdateRequest dto) {
+        return ResponseEntity.ok(servicio.update(id, dto));
+    }
 
-    | Lo que vas a escribir | Dónde se explica |
-    |---|---|
-    | `Page<Producto>` + `Pageable` en el repositorio | [2.1.1](02-resultados-avanzados.md#211-el-repositorio-no-hay-que-escribir-nada) |
-    | `@PageableDefault` y `sanear(...)` en el controlador | [2.1.2](02-resultados-avanzados.md#212-el-controlador-recibir-un-pageable) y [2.1.4](02-resultados-avanzados.md#214-devolver-dtos-y-protegerse-de-lo-que-llega) |
-    | Los tres filtros opcionales con `Specification` | [2.2.3](02-resultados-avanzados.md#223-combinar-filtros-opcionales) |
-    | `findAll(spec, pageable)` | [2.2.4](02-resultados-avanzados.md#224-criterios-y-paginacion-a-la-vez) |
-    | **`@EntityGraph` para que no haya N+1** | Paso 2 de este mismo proyecto |
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteById(@PathVariable Long id) {
+        servicio.deleteById(id);
+        return ResponseEntity.noContent().build();
+    }
 
-```java title="productos/repositories/ProductosRepository.java"
-/** Pagina Y trae la categoria en la misma consulta. */
-@EntityGraph(attributePaths = {"categoria"})
-Page<Producto> findByDeletedFalse(Pageable pageable);
-
-/** Con filtros opcionales: Specification + Pageable. */
-@EntityGraph(attributePaths = {"categoria"})
-Page<Producto> findAll(Specification<Producto> spec, Pageable pageable);
+    private Pageable sanear(Pageable p) {
+        var permitidos = Set.of("id", "titulo", "anio", "precio", "createdAt");
+        var orden = p.getSort().stream()
+                .filter(o -> permitidos.contains(o.getProperty()))
+                .toList();
+        return PageRequest.of(p.getPageNumber(), Math.min(p.getPageSize(), 100),
+                              orden.isEmpty() ? Sort.by("id") : Sort.by(orden));
+    }
+}
 ```
 
-```java title="productos/services/ProductosServiceImpl.java"
+---
+
+## Paso 8 · Cuatro filtros, dos navegando relaciones
+
+```java title="discos/services/DiscosServiceImpl.java"
 @Override
 @Transactional(readOnly = true)
-public Page<ProductoResponse> buscar(Optional<String> categoria,
-                                     Optional<String> nombre,
-                                     Optional<Boolean> conStock,
-                                     Pageable pageable) {
+public Page<DiscoResponse> buscar(Optional<String> artista,
+                                  Optional<String> sello,
+                                  Optional<String> titulo,
+                                  Optional<Integer> anioMin,
+                                  Pageable pageable) {
 
-    Specification<Producto> spec = (root, q, cb) -> cb.isFalse(root.get("deleted"));
+    // 1 · base: los no borrados, y de paso traemos las dos relaciones
+    Specification<Disco> spec = (root, query, cb) -> {
+        // en la consulta del count no se puede hacer fetch
+        if (query.getResultType() != Long.class && query.getResultType() != long.class) {
+            root.fetch("artista", JoinType.LEFT);
+            root.fetch("sello",   JoinType.LEFT);
+        }
+        return cb.isFalse(root.get("deleted"));
+    };
 
-    spec = categoria.map(c -> spec.and((root, q, cb) ->
-                cb.equal(cb.upper(root.get("categoria").get("nombre")), c.toUpperCase())))
-            .orElse(spec);
+    // 2 · un if por filtro. Los dos primeros NAVEGAN la relacion
+    if (artista.isPresent()) {
+        spec = spec.and((root, query, cb) ->
+                cb.equal(cb.upper(root.get("artista").get("nombre")),
+                         artista.get().toUpperCase()));
+    }
 
-    spec = nombre.map(n -> spec.and((root, q, cb) ->
-                cb.like(cb.lower(root.get("nombre")), "%" + n.toLowerCase() + "%")))
-            .orElse(spec);
+    if (sello.isPresent()) {
+        spec = spec.and((root, query, cb) ->
+                cb.equal(cb.upper(root.get("sello").get("nombre")),
+                         sello.get().toUpperCase()));
+    }
 
-    spec = conStock.map(c -> spec.and((root, q, cb) ->
-                c ? cb.greaterThan(root.get("stock"), 0)
-                  : cb.equal(root.get("stock"), 0)))
-            .orElse(spec);
+    if (titulo.isPresent()) {
+        spec = spec.and((root, query, cb) ->
+                cb.like(cb.lower(root.get("titulo")),
+                        "%" + titulo.get().toLowerCase() + "%"));
+    }
 
+    if (anioMin.isPresent()) {
+        spec = spec.and((root, query, cb) ->
+                cb.greaterThanOrEqualTo(root.get("anio"), anioMin.get()));
+    }
+
+    // 3 · criterios Y paginacion
     return repositorio.findAll(spec, pageable).map(mapper::toResponse);
 }
 ```
 
-```java title="productos/controllers/ProductosRestController.java"
-@GetMapping
-public ResponseEntity<Page<ProductoResponse>> buscar(
-        @RequestParam Optional<String> categoria,
-        @RequestParam Optional<String> nombre,
-        @RequestParam Optional<Boolean> conStock,
-        @PageableDefault(size = 20, sort = "id") Pageable pageable) {
+!!! success "`root.get("artista").get("nombre")` genera el `JOIN` solo"
+    No hay que escribir ningún `JOIN`: al navegar por la relación, Hibernate lo añade.
 
-    return ResponseEntity.ok(
-            servicio.buscar(categoria, nombre, conStock, sanear(pageable)));
-}
+    ```sql
+    select d.* from discos d
+      join artistas a on a.id = d.artista_id
+      join sellos   s on s.id = d.sello_id
+     where d.is_deleted = false
+       and upper(a.nombre) = ?
+       and upper(s.nombre) = ?
+    ```
 
-/** Lista blanca de campos ordenables y tope de tamaño. */
-private Pageable sanear(Pageable p) {
-    var permitidos = Set.of("id", "sku", "nombre", "precio", "stock", "createdAt");
-    var orden = p.getSort().stream()
-            .filter(o -> permitidos.contains(o.getProperty()))
-            .toList();
-    return PageRequest.of(p.getPageNumber(),
-                          Math.min(p.getPageSize(), 100),
-                          orden.isEmpty() ? Sort.by("id") : Sort.by(orden));
-}
+!!! danger "El `if` del `getResultType()`"
+    `Page` hace **dos** consultas: la de los datos y la del `count`. En la del `count` **no se puede hacer `fetch`**, y si lo intentas:
+
+    ```
+    org.hibernate.QueryException: query specified join fetching,
+    but the owner of the fetched association was not present in the select list
+    ```
+
+    Por eso se comprueba el tipo de resultado antes de hacer el `fetch`. **Con 16 combinaciones de filtros, este `if` es lo único que hay que recordar.**
+
+---
+
+## Paso 9 · Probarlo todo
+
+### 9.1 · El CRUD
+
+```bash
+# ── Listar, paginar y ordenar ─────────────────────────────────────────────
+curl -s "localhost:8080/api/v1/discos?size=3" \
+  | jq '{total: .totalElements, paginas: .totalPages, titulos: [.content[].titulo]}'
+# { "total": 7, "paginas": 3, "titulos": ["El Mal Querer","Motomami","Discovery"] }
+
+curl -s "localhost:8080/api/v1/discos?sort=anio,asc&size=3" \
+  | jq '[.content[] | {titulo, anio}]'
+# [ {"titulo":"OK Computer","anio":1997}, {"titulo":"Discovery","anio":2001}, … ]
+
+
+# ── Uno: trae el NOMBRE del artista y del sello ───────────────────────────
+curl -s localhost:8080/api/v1/discos/1 | jq
+# { "id":1, "titulo":"El Mal Querer", "anio":2018, "precio":18.90,
+#   "artista":"Rosalía", "sello":"Sony Music", … }
+
+
+# ── Crear ─────────────────────────────────────────────────────────────────
+curl -i -X POST localhost:8080/api/v1/discos \
+  -H "Content-Type: application/json" \
+  -d '{"titulo":"Lux","anio":2025,"precio":22.90,"artista":"Rosalía","sello":"Sony Music"}'
+# 201 + Location
+
+
+# ── PUT: lo cambia todo ───────────────────────────────────────────────────
+curl -s -X PUT localhost:8080/api/v1/discos/8 \
+  -H "Content-Type: application/json" \
+  -d '{"titulo":"Lux (Deluxe)","anio":2025,"precio":28.00,"artista":"Rosalía","sello":"Warner"}' \
+  | jq '{titulo, precio, sello}'
+
+
+# ── PATCH: solo el precio, y CAMBIANDO SOLO UNA relación ──────────────────
+curl -s -X PATCH localhost:8080/api/v1/discos/8 \
+  -H "Content-Type: application/json" -d '{"precio":25.00}' \
+  | jq '{titulo, precio, artista, sello}'
+# el titulo, el artista y el sello SE CONSERVAN
+
+curl -s -X PATCH localhost:8080/api/v1/discos/8 \
+  -H "Content-Type: application/json" -d '{"sello":"XL Recordings"}' \
+  | jq '{titulo, artista, sello}'
+# solo cambia el sello
+
+
+# ── Borrar (lógico) ───────────────────────────────────────────────────────
+curl -i -X DELETE localhost:8080/api/v1/discos/8          # 204
+curl -s localhost:8080/api/v1/discos | jq '.totalElements' # 7, otra vez
+
+
+# ── Artistas y sellos ─────────────────────────────────────────────────────
+curl -s localhost:8080/api/v1/artistas | jq '[.content[] | {nombre, numeroDeDiscos}]'
+# [ {"nombre":"Rosalía","numeroDeDiscos":2}, {"nombre":"Daft Punk","numeroDeDiscos":2}, … ]
+
+curl -s "localhost:8080/api/v1/artistas?pais=españa" | jq '[.content[].nombre]'
+curl -s "localhost:8080/api/v1/sellos?activo=false"  | jq '[.content[].nombre]'
+# ["Sello Extinto"]
 ```
 
-### Comprobar la paginación
+### 9.2 · Paginación, ordenación y los cuatro filtros
 
-=== "Páginas y orden"
+```bash
+# ── Sueltos ───────────────────────────────────────────────────────────────
+curl -s "localhost:8080/api/v1/discos?artista=radiohead" | jq '[.content[].titulo]'
+# ["OK Computer","In Rainbows"]
 
-    ```bash
-    curl -s "localhost:8080/api/v1/productos?page=0&size=3" \
-      | jq '{total: .totalElements, paginas: .totalPages, pagina: .number,
-             skus: [.content[].sku]}'
+curl -s "localhost:8080/api/v1/discos?sello=warner" | jq '[.content[].titulo]'
+# ["Discovery","Random Access Memories","Musas"]
 
-    curl -s "localhost:8080/api/v1/productos?page=1&size=3" | jq '.content[].sku'
+curl -s "localhost:8080/api/v1/discos?titulo=mo" | jq '[.content[].titulo]'
+# ["Motomami","OK Computer"]              ← "contiene", sin mayúsculas
 
-    curl -s "localhost:8080/api/v1/productos?sort=precio,desc&size=3" \
-      | jq '[.content[] | {nombre, precio}]'
-    ```
+curl -s "localhost:8080/api/v1/discos?anioMin=2013" | jq '[.content[] | {titulo, anio}]'
 
-=== "Filtros, combinados con la paginación"
 
-    ```bash
-    curl -s "localhost:8080/api/v1/productos?categoria=informatica&size=5" | jq '.totalElements'
-    curl -s "localhost:8080/api/v1/productos?conStock=true" | jq '[.content[].stock] | min'
-    curl -s "localhost:8080/api/v1/productos?nombre=tec&conStock=true" \
-      | jq '[.content[].nombre]'
-    ```
+# ── Combinados: los cuatro a la vez ───────────────────────────────────────
+curl -s "localhost:8080/api/v1/discos?artista=rosalía&sello=sony%20music&anioMin=2018" \
+  | jq '{total: .totalElements, titulos: [.content[].titulo]}'
+# { "total": 2, "titulos": ["El Mal Querer","Motomami"] }
 
-    **Los filtros se aplican antes de paginar**, así que `totalElements` es el total **de lo filtrado**, no de la tabla.
+curl -s "localhost:8080/api/v1/discos?sello=warner&anioMin=2010&sort=precio,desc" \
+  | jq '[.content[] | {titulo, precio}]'
+# [ {"titulo":"Random Access Memories","precio":27.90} ]
 
-=== "Los casos límite"
 
-    ```bash
-    # Página fuera de rango: 200 con lista vacía, NO 404
-    curl -s "localhost:8080/api/v1/productos?page=500" | jq '{content, totalElements}'
+# ── Filtro + paginación: el total es el de LO FILTRADO ────────────────────
+curl -s "localhost:8080/api/v1/discos?artista=daft%20punk&size=1" \
+  | jq '{totalElements, totalPages}'
+# { "totalElements": 2, "totalPages": 2 }
 
-    # Campo de orden inventado: 200 ordenando por id, NO 500
-    curl -s -o /dev/null -w "%{http_code}\n" "localhost:8080/api/v1/productos?sort=inventado"
 
-    # Tamaño enorme: se recorta a 100
-    curl -s "localhost:8080/api/v1/productos?size=99999" | jq '.pageable.pageSize'
-    ```
+# ── Casos límite ──────────────────────────────────────────────────────────
+curl -s "localhost:8080/api/v1/discos?page=500" | jq '{content, totalElements}'
+curl -s -o /dev/null -w "%{http_code}\n" "localhost:8080/api/v1/discos?sort=inventado"
+curl -s "localhost:8080/api/v1/discos?size=99999" | jq '.pageable.pageSize'
 
-=== "Y las consultas que genera"
 
-    ```bash
-    curl -s "localhost:8080/api/v1/productos?size=20" > /dev/null
-    ```
+# ── Contar consultas: LAS DOS relaciones ──────────────────────────────────
+curl -s "localhost:8080/api/v1/discos?size=20" > /dev/null
+# DOS lineas "Hibernate:". Si salen 41, falta el EntityGraph;
+# si salen 21, solo trae una de las dos relaciones.
+```
 
-    En el log, **dos líneas** `Hibernate:`: la de la página (con el `JOIN` del `@EntityGraph`) y el `SELECT count(*)` del total.
+### 9.3 · Lo que tiene que fallar
 
-    Si salen **veintiuna**, falta el `@EntityGraph`: estás paginando bien y trayendo las categorías de una en una.
+```bash
+# ── 404 ───────────────────────────────────────────────────────────────────
+curl -i localhost:8080/api/v1/discos/9999             # 404
+curl -i -X DELETE localhost:8080/api/v1/discos/9999   # 404, NO 204
 
-!!! danger "Paginar una colección con `JOIN FETCH` no se puede"
-    Con `@ManyToOne` —una categoría por producto— `@EntityGraph` y `Pageable` conviven sin problema.
 
-    Con `@OneToMany` —una lista— Hibernate avisa y **trae la tabla entera para paginar en memoria**:
+# ── 400 · validación ──────────────────────────────────────────────────────
+curl -s -X POST localhost:8080/api/v1/discos \
+  -H "Content-Type: application/json" \
+  -d '{"titulo":"","anio":1500,"precio":0,"artista":"","sello":""}' | jq '.campos'
+# {
+#   "titulo":  "no debe estar vacío",
+#   "anio":    "El año no puede ser anterior a 1900",
+#   "precio":  "debe ser mayor que 0",
+#   "artista": "El artista es obligatorio",
+#   "sello":   "El sello es obligatorio"
+# }
 
-    ```
-    HHH90003004: firstResult/maxResults specified with collection fetch; applying in memory
-    ```
 
-    Por eso el listado pagina **productos**, que es el lado «muchos», y no categorías con sus productos dentro.
+# ── 400 · el artista o el sello no existen ────────────────────────────────
+curl -i -X POST localhost:8080/api/v1/discos \
+  -H "Content-Type: application/json" \
+  -d '{"titulo":"X","anio":2020,"precio":10,"artista":"Nadie","sello":"Warner"}'
+# 400 · "El artista 'Nadie' no existe"
 
-## Paso 5 · Probar el proyecto B
+curl -i -X POST localhost:8080/api/v1/discos \
+  -H "Content-Type: application/json" \
+  -d '{"titulo":"X","anio":2020,"precio":10,"artista":"Rosalía","sello":"Nada"}'
+# 400 · "El sello 'Nada' no existe"
 
-=== "Una venta correcta"
 
-    ```bash
-    curl -s localhost:8080/api/v1/productos/1 | jq '{nombre, stock, categoria}'
-    # { "nombre": "Teclado mecánico", "stock": 10, "categoria": "INFORMATICA" }
+# ── 409 · sello inactivo (R4) ─────────────────────────────────────────────
+curl -i -X POST localhost:8080/api/v1/discos \
+  -H "Content-Type: application/json" \
+  -d '{"titulo":"X","anio":2020,"precio":10,"artista":"Rosalía","sello":"Sello Extinto"}'
+# 409 · "El sello Sello Extinto ya no está activo"
 
-    curl -s -X POST localhost:8080/api/v1/productos/1/venta \
-      -H "Content-Type: application/json" -d '{"cantidad":3}' | jq '{nombre, stock}'
-    # { "nombre": "Teclado mecánico", "stock": 7 }
 
-    curl -s localhost:8080/api/v1/categorias | jq '.[] | select(.nombre=="INFORMATICA")'
-    # { "id": 1, "nombre": "INFORMATICA", "unidadesVendidas": 3 }
-    ```
+# ── 409 · el mismo artista con el mismo título (R2) ───────────────────────
+curl -i -X POST localhost:8080/api/v1/discos \
+  -H "Content-Type: application/json" \
+  -d '{"titulo":"Motomami","anio":2024,"precio":20,"artista":"Rosalía","sello":"Warner"}'
+# 409 · "Rosalía ya tiene un disco titulado Motomami"
 
-=== "La transacción, comprobada"
+# …pero OTRO artista sí puede: esto devuelve 201
+curl -i -X POST localhost:8080/api/v1/discos \
+  -H "Content-Type: application/json" \
+  -d '{"titulo":"Motomami","anio":2024,"precio":20,"artista":"Radiohead","sello":"Warner"}'
 
-    ```bash
-    # Antes
-    curl -s "localhost:8080/api/v1/productos?size=50" | jq '[.content[] | {sku, stock}]'
-    curl -s localhost:8080/api/v1/categorias | jq '[.[] | {nombre, unidadesVendidas}]'
 
-    # Venta de más unidades de las que hay
-    curl -i -X POST localhost:8080/api/v1/productos/3/venta \
-      -H "Content-Type: application/json" -d '{"cantidad":999}'
-    # 409 · "Stock insuficiente de Monitor 27\": piden 999, hay 1"
+# ── 409 · borrar un artista o un sello con discos (R5) ────────────────────
+curl -i -X DELETE localhost:8080/api/v1/artistas/1
+# 409 · "No se puede borrar a Rosalía: tiene 2 discos"
 
-    # Después: NINGUNA de las dos ha cambiado
-    curl -s "localhost:8080/api/v1/productos?size=50" | jq '[.content[] | {sku, stock}]'
-    curl -s localhost:8080/api/v1/categorias | jq '[.[] | {nombre, unidadesVendidas}]'
-    ```
+curl -i -X DELETE localhost:8080/api/v1/sellos/2
+# 409 · "No se puede borrar Warner: tiene 3 discos"
+```
 
-    **Esos dos pares de salidas idénticas son el resultado de aprendizaje del proyecto.**
+---
 
-=== "El N+1, contado"
+## Paso 10 · PostgreSQL y el `.jar`
 
-    ```bash
-    curl -s "localhost:8080/api/v1/productos?size=20" > /dev/null
-    ```
+```bash
+docker compose up -d
+SPRING_PROFILES_ACTIVE=postgres ./mvnw spring-boot:run
 
-    ```
-    Hibernate: select p1_0.id, …, c1_0.nombre from productos p1_0 join categorias c1_0 …
-    Hibernate: select count(p1_0.id) from productos p1_0
-    ```
+# Las mismas peticiones, y las tablas que ha creado Hibernate
+docker compose exec postgres psql -U dwes -d discos -c '\d discos'
+# Foreign-key constraints:
+#     "fk_disco_artista" FOREIGN KEY (artista_id) REFERENCES artistas(id)
+#     "fk_disco_sello"   FOREIGN KEY (sello_id)   REFERENCES sellos(id)
+```
 
-    **Dos líneas.** Quita el `@EntityGraph` y serán **veintiuna**.
+```bash
+./mvnw clean package
+java -jar target/discos-api-0.0.1-SNAPSHOT.jar
+```
 
-=== "La transacción, con PostgreSQL"
+!!! success "Comprueba el proyecto B"
+    **Las dos relaciones**
 
-    ```bash
-    docker compose up -d
-    SPRING_PROFILES_ACTIVE=postgres ./mvnw spring-boot:run
-    ```
+    - [ ] `Disco` tiene **dos `@ManyToOne`**, los dos `LAZY` y `optional = false`
+    - [ ] El `DiscoResponse` lleva **el nombre del artista y el del sello**
+    - [ ] Listar 20 discos son **2 consultas**, no 21 ni 41
+    - [ ] El PATCH puede cambiar **solo una** de las dos relaciones
 
-    ```bash
-    # La venta imposible
-    curl -i -X POST localhost:8080/api/v1/productos/3/venta \
-      -H "Content-Type: application/json" -d '{"cantidad":999}'        # 409
+    **El CRUD y las reglas**
 
-    # Comprobado DESDE la base de datos, no desde la API
-    docker compose exec postgres psql -U dwes -d funkos \
-      -c 'SELECT sku, stock FROM productos ORDER BY id' \
-      -c 'SELECT nombre, unidades_vendidas FROM categorias ORDER BY id'
-    ```
+    - [ ] Los **doce endpoints** responden con el código correcto
+    - [ ] 400 si el artista o el sello no existen · 409 si el sello está inactivo
+    - [ ] 409 si el **mismo** artista repite título, y **201 si es otro artista**
+    - [ ] 409 al borrar un artista o un sello con discos
+    - [ ] El borrado de discos es **lógico**
 
-    **Ninguna de las dos tablas ha cambiado.** El `@Transactional` funciona igual, porque las transacciones no son de Spring: son de la base de datos. Spring solo dice cuándo empiezan y cuándo acaban.
+    **Paginación y criterios**
 
-    !!! info "Y aquí sí hay una diferencia real entre motores"
-        H2 en fichero es **un proceso**, así que la concurrencia que puedes provocar es limitada. PostgreSQL es **un servidor de verdad**: si quieres ver una condición de carrera auténtica, lánzala aquí.
+    - [ ] `?page=`, `?size=` y `?sort=` en los tres listados
+    - [ ] Los **cuatro filtros** funcionan sueltos y combinados
+    - [ ] Los dos que navegan relaciones generan el `JOIN` solos
+    - [ ] `?page=500` → 200 vacío · `?sort=inventado` → no 500 · `?size=99999` → recortado
 
-        ```bash
-        # 20 ventas simultáneas de 1 unidad sobre un producto con 10 de stock
-        for i in $(seq 1 20); do
-          curl -s -o /dev/null -w "%{http_code} " -X POST \
-            localhost:8080/api/v1/productos/1/venta \
-            -H "Content-Type: application/json" -d '{"cantidad":1}' &
-        done; wait; echo
-        ```
+    **Lo demás**
 
-        **Diez `200` y diez `409`, y el stock en 0.** Nunca en negativo: eso lo garantiza el `UPDATE … WHERE stock >= :cantidad`, no tu código Java.
+    - [ ] Arranca con **H2 y con PostgreSQL**, y `git diff src/main/java/` sale vacío
+    - [ ] `grep -rn "FetchType.EAGER" src/main/java/` → **vacío**
+    - [ ] El `.jar` se genera y arranca
 
-        Prueba a cambiarlo por «leer, comprobar, escribir» y repite el bucle: verás el stock negativo.
-
-=== "El bloqueo optimista"
-
-    ```bash
-    # Dos PATCH simultáneos sobre el mismo producto
-    curl -s -X PATCH localhost:8080/api/v1/productos/1 \
-      -H "Content-Type: application/json" -d '{"nombre":"Teclado A"}' &
-    curl -s -X PATCH localhost:8080/api/v1/productos/1 \
-      -H "Content-Type: application/json" -d '{"nombre":"Teclado B"}' &
-    wait
-    ```
-
-    Uno de los dos devuelve **409** con el mensaje de recargar. Sin `@Version`, los dos devolverían 200 y **uno de los cambios se perdería en silencio**.
+---
 
 ## Lo que has construido
 
 ```mermaid
 flowchart TB
-    Cliente["curl / Postman"] -->|HTTP + JSON| C["@RestController<br/>Pageable + criterios"]
-    C -->|DTOs| S["@Service<br/>@Transactional"]
-    S --> R1["JpaRepository productos"]
-    S --> R2["JpaRepository categorias"]
-    R1 --> H["Hibernate<br/>genera el SQL"]
-    R2 --> H
-    H --> BD[("H2 en fichero")]
-    S -.->|excepciones| G["@RestControllerAdvice"]
-    G -.->|400 / 404 / 409| Cliente
+    Cliente["curl / Bruno"] -->|"HTTP + JSON"| C["@RestController<br/>Pageable saneado"]
+    C -->|DTOs| S["@Service<br/>@Transactional + reglas"]
+    S --> SPEC["Specification<br/>filtros opcionales"]
+    SPEC --> R["JpaRepository<br/>+ JpaSpecificationExecutor"]
+    S --> R
+    R --> H["Hibernate<br/>genera el SQL"]
+    H --> BD[("H2 en fichero<br/>o PostgreSQL")]
+    S -.->|"excepciones con @ResponseStatus"| G["@RestControllerAdvice"]
+    G -.->|"400 / 404 / 409"| Cliente
 ```
 
-!!! success "Comprueba los dos proyectos"
-    **Comunes**
+| | Proyecto A | Proyecto B |
+|---|---|---|
+| Entidades | 2 | **3** |
+| Relaciones | Una 1:N | **Dos 1:N** |
+| Filtros | 3 | **4**, dos navegando relaciones |
+| `@EntityGraph` | Una relación | **Dos** |
+| Endpoints | 10 | **12** |
 
-    - [ ] `./mvnw clean package` en verde y el `.jar` arranca
-    - [ ] Los datos **sobreviven** a parar y arrancar
-    - [ ] `spring.jpa.open-in-view=false` y **ningún** `LazyInitializationException`
-    - [ ] `grep -rn "FetchType.EAGER" src/` → **vacío**
-    - [ ] Dinero con `BigDecimal` y `precision`/`scale`
-    - [ ] `?page=&size=&sort=` funcionan en **los dos listados**; `?size=99999` se recorta; `?sort=inventado` no da 500
-    - [ ] La respuesta paginada trae `content`, `totalElements`, `totalPages`, `number` y `size`
-    - [ ] Los filtros se aplican **antes** de paginar: `totalElements` es el total de lo filtrado
-    - [ ] Una página fuera de rango devuelve **200 con lista vacía**, no 404
-    - [ ] El controlador **no** devuelve entidades, solo DTOs
-    - [ ] `ddl-auto=validate` en `prod`, `update` en `dev`, `create-drop` en `test`
-    - [ ] **Ningún patrón builder**: constructor con los campos del cliente, y `setters`
-    - [ ] **Arranca con los dos motores**: por defecto con H2 y con `SPRING_PROFILES_ACTIVE=postgres`
-    - [ ] `git diff src/main/java/` después de cambiar de motor → **vacío**
-    - [ ] `data-postgres.sql` con `ON CONFLICT` **y el `setval`** de cada secuencia
-
-    **Proyecto A**
-
-    - [ ] `git diff` de controlador, DTOs y handler respecto a la UT4: **vacío**
-    - [ ] Listar 20 funkos con su categoría son **2 consultas**, no 21
-    - [ ] Un funko borrado **no** aparece en ningún listado
-    - [ ] Borrar una categoría con funkos → **409**
-
-    **Proyecto B**
-
-    - [ ] Una venta correcta cambia **las dos tablas**
-    - [ ] Una venta sin stock → **409 y ninguna de las dos cambia**
-    - [ ] Listar productos paginados son **2 consultas**
-    - [ ] Dos PATCH simultáneos → uno recibe **409** por `@Version`
+**Los dos tienen:** CRUD completo con PUT y PATCH, borrado lógico, paginación, ordenación saneada, criterios combinables, manejador global de errores y arranque con los dos motores.
 
 !!! info "En la UT6 no se toca nada de esto"
     Los servicios y los repositorios que acabas de escribir atenderán también un **WebSocket** y una consulta **GraphQL**. El único cambio en el servicio será un `publishEvent`: **dos líneas**.

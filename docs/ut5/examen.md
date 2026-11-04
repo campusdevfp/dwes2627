@@ -12,38 +12,48 @@
 
 ---
 
-## Material entregado
+## El punto de partida: qué recibes y qué escribes
 
-| | Fichero | Estado |
-|:-:|---|---|
-| 1 | `pom.xml` con `data-jpa`, `validation`, H2 y PostgreSQL | **Completo** |
-| 2 | `application.properties` y los perfiles `dev` / `prod` | **Completos** |
-| 3 | `data.sql` con datos de prueba | **Completo** |
-| 4 | `…ApiApplication.java` | **Completa** |
-| 5 | **Los mapeadores** | **Completos**, y son la especificación de tus entidades |
-| 6 | **`GlobalExceptionHandler.java`** | **Incompleto**: le faltan los mensajes y un manejador |
-| 7 | **La colección de Bruno** | **Incompleta**: le faltan las peticiones que te piden |
+**Recibes un proyecto que arranca y se conecta a la base de datos.** Esto es exactamente lo que hay dentro, fichero a fichero:
+
+| | Fichero | Estado | Qué tienes que hacer con él |
+|:-:|---|:-:|---|
+| 1 | `pom.xml` · `data-jpa`, `validation`, H2 y PostgreSQL | ✅ **Hecho** | Nada |
+| 2 | `application.properties` y los perfiles `dev` / `postgres` / `prod` | ✅ **Hecho** | Nada |
+| 3 | `compose.yaml` para PostgreSQL | ✅ **Hecho** | Nada |
+| 4 | `data.sql` y `data-postgres.sql` con datos de prueba | ✅ **Hecho** | Nada |
+| 5 | `…ApiApplication.java` | ✅ **Hecho** | Nada |
+| 6 | **Los mapeadores** de las tres clases | ✅ **Hecho** | **Leerlos: son la especificación de tus entidades.** No se tocan |
+| 7 | `common/GlobalExceptionHandler.java` | ⚠️ **A medias** | Escribir los **4 mensajes** y **añadir un manejador** |
+| 8 | `bruno/bruno.json` y `bruno/environments/local.bru` | ✅ **Hecho** | Nada |
+| 9 | `bruno/01-listar.bru` y `bruno/02-crear.bru` | ✅ **Hechos, como ejemplo** | Copiar su forma para los tuyos |
+| 10 | **Las entidades** | ❌ **Vacío** | **Escribirlas** |
+| 11 | **Los DTOs** | ❌ **Vacío** | **Escribirlos**, con sus validaciones |
+| 12 | **Los repositorios** | ❌ **Vacío** | **Escribirlos**: derivadas, `@EntityGraph` y `JpaSpecificationExecutor` |
+| 13 | **Las excepciones** | ❌ **Vacío** | **Escribirlas**, con `@ResponseStatus` |
+| 14 | **Los servicios** | ❌ **Vacío** | **Escribirlos**: CRUD, reglas y **los filtros** |
+| 15 | **Los controladores** | ❌ **Vacío** | **Escribirlos**, con **paginación saneada** |
+| 16 | **El resto de la colección de Bruno** | ❌ **Vacío** | **Escribirla**: las peticiones del punto 9 de tu enunciado |
+
+!!! danger "El proyecto NO compila al abrirlo, y es a propósito"
+    Los mapeadores usan clases que todavía no existen. **Ese es tu punto de partida:**
+
+    ```
+    cannot find symbol: class Libro
+    cannot find symbol: class LibroResponse
+    ```
+
+    De esos errores sale **el nombre de cada clase que tienes que crear**, qué constructores necesita, qué `getters` y `setters`, y **qué relaciones hay y en qué dirección**.
+
+    **Quince minutos leyendo los mapeadores al principio ahorran una hora de peleas con el compilador.**
 
 !!! warning "No hay `schema.sql`"
-    El esquema lo genera Hibernate **desde tus entidades**. El punto 2 de cada enunciado dice cómo tienen que quedar las tablas: eso es lo que se compara.
-
-## Material que entregas
-
-| | Qué | Detalle |
-|:-:|---|---|
-| 1 | **Las entidades** | Con sus anotaciones, su relación `@ManyToOne` y el constructor que exige el mapeador |
-| 2 | **Los DTOs** | `Response`, `CreateRequest` y `UpdateRequest`, con validaciones |
-| 3 | **Los repositorios JPA** | Interfaces: derivadas, `@EntityGraph`, `JpaSpecificationExecutor` y una `@Query` |
-| 4 | **Las excepciones** | Tres clases con `@ResponseStatus` |
-| 5 | **El servicio** | Interfaz e implementación, con las reglas, **los filtros** y los `@Transactional` |
-| 6 | **Los controladores** | Con **paginación y ordenación saneadas** |
-| 7 | **El `GlobalExceptionHandler` completado** | Los mensajes que faltan **y el manejador nuevo** |
-| 8 | **La colección de Bruno completada** | Las peticiones y comprobaciones que pide el enunciado |
-
-Se entrega comprimido, **sin `target/` ni `datos/`**, con la carpeta `bruno/` dentro y un `README.md` de diez líneas.
+    El esquema lo genera Hibernate **desde tus entidades**. El punto 2 de cada enunciado dice cómo tienen que quedar las tablas: **eso es lo que se compara**.
 
 !!! info "Lo que NO se pide"
-    Ni tests de JUnit, ni `@OneToOne`, ni `@ManyToMany`, ni herencia de entidades. **Solo `@ManyToOne` y `@OneToMany`**, que es lo que se ha trabajado en los proyectos.
+    Ni tests de JUnit, ni `@OneToOne`, ni `@ManyToMany`, ni herencia de entidades, ni caché, ni transacciones de varias tablas. **Solo `@ManyToOne`**, que es lo trabajado en los proyectos.
+
+**Se entrega** comprimido, sin `target/` ni `datos/`, con la carpeta `bruno/` dentro y un `README.md` de diez líneas que diga cómo arrancar con cada motor.
 
 ## Condiciones
 
@@ -101,7 +111,7 @@ public class GlobalExceptionHandler {
     }
 
     // TODO 5 · FALTA UN MANEJADOR ENTERO.
-    //          Cual es, lo dice el punto 6 de tu enunciado.
+    //          Cual es, lo dice el punto 7 de tu enunciado.
 }
 ```
 
@@ -345,7 +355,26 @@ public class EditorialMapper {
 | `LibroResponse(…, editorialNombre, …)` | **Nueve componentes**, y el de la editorial es **el nombre** |
 | `toResponse(Editorial e, long numeroDeLibros)` | El servicio cuenta los libros **con una consulta**, no en Java |
 
-## 4 · La API
+## 4 · Las clases que tienes que escribir
+
+| Paquete | Clase | Qué lleva |
+|---|---|---|
+| `editoriales/models` | **`Editorial`** | `@Entity`, `id`, `nombre` (único), `pais` · constructor `(nombre, pais)` |
+| `libros/models` | **`Libro`** | `@Entity` con **`@ManyToOne` LAZY** hacia `Editorial` · constructor `(isbn, titulo, autor, paginas, precio, editorial)` |
+| `libros/dto` | `LibroResponse` · `LibroCreateRequest` · `LibroUpdateRequest` | **9 / 6 / 5** componentes, con validaciones en los dos de entrada |
+| `editoriales/dto` | `EditorialResponse` · `EditorialCreateRequest` | `EditorialResponse` lleva el **número de libros** |
+| `libros/repositories` | **`LibrosRepository`** | `JpaRepository` + **`JpaSpecificationExecutor`** · derivadas con `AndDeletedFalse` · **`@EntityGraph`** · `@Modifying` del borrado lógico |
+| `editoriales/repositories` | `EditorialesRepository` | `findByNombreIgnoreCase`, `existsByNombreIgnoreCase` |
+| `libros/exceptions` | `LibroNotFoundException` · `LibroConflictException` · `LibroBadRequestException` | **404 · 409 · 400** con `@ResponseStatus` |
+| `editoriales/exceptions` | `EditorialNotFoundException` · `EditorialConflictException` | 404 · 409 |
+| `libros/services` | **`LibrosService` + `LibrosServiceImpl`** | CRUD, las reglas R1–R6 y **el buscador con los tres filtros** |
+| `editoriales/services` | `EditorialesService` + `Impl` | CRUD y la R4 |
+| `libros/controllers` | **`LibrosRestController`** | Los endpoints del punto 5 y el **`sanear(Pageable)`** |
+| `editoriales/controllers` | `EditorialesRestController` | Idem |
+
+**Son 16 ficheros.** Ninguno tiene más de 80 líneas, y los repositorios **no tienen cuerpo**.
+
+## 5 · La API
 
 | Método | Ruta | Devuelve |
 |---|---|---|
@@ -369,7 +398,7 @@ public class EditorialMapper {
 | `?titulo=jarama` | Los que **contienen** ese texto en el título, sin distinguir mayúsculas |
 | `?precioMax=20` | Los de precio **menor o igual** |
 
-## 5 · Reglas
+## 6 · Reglas
 
 | | Regla | Código |
 |:-:|---|:-:|
@@ -380,7 +409,7 @@ public class EditorialMapper {
 | **R5** | El borrado de libros es **lógico**, y los borrados **no aparecen en ningún listado** | — |
 | **R6** | Un `id` que no existe, en cualquier endpoint | **404** |
 
-## 6 · Lo que hay que completar del `GlobalExceptionHandler`
+## 7 · Lo que hay que completar del `GlobalExceptionHandler`
 
 | | |
 |---|---|
@@ -392,10 +421,12 @@ public class EditorialMapper {
 // ex.getPropertyName() devuelve el campo que ha pedido el cliente
 ```
 
-## 7 · Calificación posible
+## 8 · Calificación posible
 
-!!! info "Esta calificación es una referencia, no es definitiva"
-    La puntuación final es la [rúbrica común](#rubrica-comun), igual para los dos enunciados.
+!!! info "Esta calificación es orientativa, no definitiva"
+    Sirve para saber **dónde está el peso** mientras resuelves. La nota sale de la [rúbrica común](#rubrica-comun), que es la misma para los dos enunciados y desglosa cada ítem.
+
+    **Si vas justo de tiempo, el orden de lo que se abandona** es: la colección de Bruno, el manejador nuevo y el tercer filtro. **Nunca** las entidades ni la paginación: ahí están 4 de los 10 puntos.
 
 | | Qué se valora | Puntos |
 |:-:|---|:-:|
@@ -406,10 +437,10 @@ public class EditorialMapper {
 | 5 | Capas, DTOs y validación | **1,0** |
 | 6 | Las reglas R1 a R6 y las excepciones propias | **1,0** |
 | 7 | El `GlobalExceptionHandler` completado, con el manejador nuevo | **0,5** |
-| 8 | La colección de **Bruno** del punto 8 | **0,5** |
+| 8 | La colección de **Bruno** del punto 9 | **0,5** |
 | | | **10,0** |
 
-## 8 · Pruebas con Bruno que hay que entregar
+## 9 · Pruebas con Bruno que hay que entregar
 
 | | Fichero | Qué tiene que comprobar |
 |:-:|---|---|
@@ -613,7 +644,27 @@ public class ProveedorMapper {
 | `ProductoResponse(…, categoriaNombre, proveedorNombre, …)` | **Nueve componentes** |
 | `new Proveedor(nombre, cif)` | `activo` arranca en `true`, no entra en el constructor |
 
-## 4 · La API
+## 4 · Las clases que tienes que escribir
+
+| Paquete | Clase | Qué lleva |
+|---|---|---|
+| `categorias/models` | **`Categoria`** | `@Entity`, `id`, `nombre` (único) · constructor `(nombre)` |
+| `proveedores/models` | **`Proveedor`** | `@Entity`, `id`, `nombre`, `cif` (los dos únicos), `activo` · constructor `(nombre, cif)` |
+| `productos/models` | **`Producto`** | `@Entity` con **DOS `@ManyToOne` LAZY**: `Categoria` y `Proveedor` · constructor `(sku, nombre, precio, stock, categoria, proveedor)` |
+| `productos/dto` | `ProductoResponse` · `ProductoCreateRequest` · `ProductoUpdateRequest` | **9 / 6 / 5** componentes, con validaciones |
+| `categorias/dto` y `proveedores/dto` | Sus `Response` y `CreateRequest` | `CategoriaResponse` lleva el **número de productos** |
+| `productos/repositories` | **`ProductosRepository`** | `JpaRepository` + **`JpaSpecificationExecutor`** · **`@EntityGraph` con las DOS relaciones** · `@Modifying` del borrado lógico |
+| `categorias/repositories` y `proveedores/repositories` | Sus repositorios | `findByNombreIgnoreCase`, `findByCifIgnoreCase`, `existsBy…` |
+| `productos/exceptions` | `ProductoNotFoundException` · `ProductoConflictException` · `ProductoBadRequestException` | **404 · 409 · 400** |
+| `categorias/exceptions` y `proveedores/exceptions` | Sus `NotFound` y `Conflict` | 404 · 409 |
+| `productos/services` | **`ProductosService` + `ProductosServiceImpl`** | CRUD, las reglas R1–R6 y **el buscador con los cuatro filtros** |
+| `categorias/services` y `proveedores/services` | Sus servicios | CRUD y la R5 |
+| `productos/controllers` | **`ProductosRestController`** | Los endpoints del punto 5 y el **`sanear(Pageable)`** |
+| `categorias/controllers` y `proveedores/controllers` | Sus controladores | Idem |
+
+**Son 22 ficheros**, pero la mitad son `record` de cinco líneas. Los repositorios **no tienen cuerpo**.
+
+## 5 · La API
 
 | Método | Ruta | Devuelve |
 |---|---|---|
@@ -639,7 +690,7 @@ public class ProveedorMapper {
 | `?nombre=tec` | Los que **contienen** ese texto |
 | `?conStock=true` | Solo los que tienen `stock > 0` |
 
-## 5 · Reglas
+## 6 · Reglas
 
 | | Regla | Código |
 |:-:|---|:-:|
@@ -650,7 +701,7 @@ public class ProveedorMapper {
 | **R5** | Una categoría o un proveedor con productos **no se pueden borrar** | **409** |
 | **R6** | Un `id` que no existe, en cualquier endpoint | **404** |
 
-## 6 · Lo que hay que completar del `GlobalExceptionHandler`
+## 7 · Lo que hay que completar del `GlobalExceptionHandler`
 
 | | |
 |---|---|
@@ -662,10 +713,12 @@ spring.mvc.throw-exception-if-no-handler-found=true
 spring.web.resources.add-mappings=false
 ```
 
-## 7 · Calificación posible
+## 8 · Calificación posible
 
-!!! info "Esta calificación es una referencia, no es definitiva"
-    La puntuación final es la [rúbrica común](#rubrica-comun), igual para los dos enunciados.
+!!! info "Esta calificación es orientativa, no definitiva"
+    Sirve para saber **dónde está el peso** mientras resuelves. La nota sale de la [rúbrica común](#rubrica-comun), que es la misma para los dos enunciados y desglosa cada ítem.
+
+    **Si vas justo de tiempo, el orden de lo que se abandona** es: la colección de Bruno, el manejador nuevo y el tercer filtro. **Nunca** las entidades ni la paginación: ahí están 4 de los 10 puntos.
 
 | | Qué se valora | Puntos |
 |:-:|---|:-:|
@@ -676,10 +729,10 @@ spring.web.resources.add-mappings=false
 | 5 | Capas, DTOs y validación | **1,0** |
 | 6 | Las reglas R1 a R6 y las excepciones propias | **1,0** |
 | 7 | El `GlobalExceptionHandler` completado, con el manejador nuevo | **0,5** |
-| 8 | La colección de **Bruno** del punto 8 | **0,5** |
+| 8 | La colección de **Bruno** del punto 9 | **0,5** |
 | | | **10,0** |
 
-## 8 · Pruebas con Bruno que hay que entregar
+## 9 · Pruebas con Bruno que hay que entregar
 
 | | Fichero | Qué tiene que comprobar |
 |:-:|---|---|
@@ -796,7 +849,7 @@ spring.web.resources.add-mappings=false
 | | Se comprueba con | Puntos |
 |---|---|:-:|
 | 8.1 | `bru run --env local` se ejecuta sin errores de sintaxis, con la API levantada | 0,15 |
-| 8.2 | **Las siete peticiones** del punto 8 existen, con su `seq` | 0,2 |
+| 8.2 | **Las siete peticiones** del punto 9 existen, con su `seq` | 0,2 |
 | 8.3 | Cada una comprueba **el estado y algo del cuerpo**, no solo el 200 | 0,15 |
 
 ## Penalizaciones
