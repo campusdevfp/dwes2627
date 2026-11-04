@@ -42,51 +42,55 @@
 
 :material-laptop: **Examen práctico, 100 % de la nota de la unidad.** Cuatro horas, con el ordenador y **la [chuleta](../pdf/chuleta-ut5.pdf) impresa** como única documentación.
 
-**Se te da** el proyecto que arranca (`pom.xml`, los `application*.properties`, el `data.sql` y la clase de arranque), **los mapeadores completos**, un **`GlobalExceptionHandler` a medias** y una **colección de Bruno** empezada.
+**No empiezas con un folio en blanco.** Se te entrega **media aplicación funcionando**, con un ejemplo de cada cosa difícil, y tú replicas el patrón para el resto:
 
-**Escribes tú** las entidades, los DTOs, los repositorios JPA, las excepciones, el servicio, los controladores **con paginación**, los mensajes y el manejador que faltan en el handler, y las pruebas de Bruno que pide el enunciado.
-
-!!! success "Los mapeadores dados son la especificación de tus entidades"
-    De ellos salen los constructores, los `getters`, los `setters` que hacen falta y **qué relaciones hay y en qué dirección**. Léelos antes de escribir nada: si los modificas para que encajen con tus clases, hay **−1,5** de penalización.
+| ✅ Te lo dan hecho | ❌ Lo escribes tú |
+|---|---|
+| Configuración, datos y **los mapeadores** | **La entidad principal**, con su relación |
+| **Una entidad entera**, como modelo | **Los DTOs** con sus validaciones |
+| Del repositorio, **el `@EntityGraph` y el borrado lógico** | Los **métodos derivados** que faltan |
+| **El `GET` del listado y el `sanear(Pageable)`** | **Los otros cinco endpoints** y el CRUD del servicio |
+| **El buscador con la base y UN filtro resuelto** | **Los filtros que faltan** y las reglas |
+| **El manejador de errores, completo** | **Añadir un manejador** |
+| **Dos peticiones de Bruno resueltas** | Cinco peticiones más |
 
 !!! warning "No hay `schema.sql`"
-    El esquema lo genera Hibernate desde tus entidades, así que **el modelo de datos lo diseñas tú** y es lo primero que se corrige.
+    El esquema lo genera Hibernate **desde tus entidades**, así que el modelo de datos es lo primero que se corrige.
 
 ### La rúbrica
 
 | | Bloque | Puntos |
 |---|---|:-:|
-| 1 | **Las entidades y el mapeo** | **2,0** |
-| 2 | **Paginación** | 1,5 |
-| 3 | **`LAZY` y el N+1** | 1,5 |
-| 4 | Repositorios y consultas | 1,5 |
-| 5 | Capas, DTOs y validación | 1,5 |
-| 6 | **Integridad y transacciones** | 1,5 |
-| 7 | El `GlobalExceptionHandler` | 0,5 |
-| 8 | **Pruebas con Bruno** | 1,0 |
-| 9 | Configuración y persistencia | 1,0 |
+| 1 | **La entidad principal** y su relación | **2,0** |
+| 2 | DTOs y validación | 1,0 |
+| 3 | Repositorio | 1,0 |
+| 4 | **El CRUD completo** | **2,0** |
+| 5 | Reglas de negocio | 1,5 |
+| 6 | **Criterios de búsqueda** | 1,5 |
+| 7 | Paginación de los demás listados | 1,0 |
+| 8 | El manejador de errores | 0,5 |
+| 9 | Pruebas con Bruno | 0,5 |
 
-Se aprueba con **5,0**. Suman 12 puntos de criterios sobre un máximo de 10, lo que permite compensar un bloque flojo. La rúbrica completa está en [Examen práctico](examen.md).
+Se aprueba con **5,0**, y **no hay bloques eliminatorios**: con la entidad, el CRUD y las reglas bien hechos ya se aprueba, aunque los filtros queden a medias. La rúbrica completa está en [Examen práctico](examen.md).
 
 !!! info "Las pruebas se entregan con Bruno"
     No se piden tests de JUnit: se entrega una **colección de [Bruno](https://www.usebruno.com/)** —ficheros `.bru` que viajan con el proyecto— con las peticiones y comprobaciones que diga el enunciado. Se corrige ejecutando `bru run --env local` con tu API levantada.
 
-!!! danger "Dos ítems no se pueden corregir leyendo el código"
-    **El N+1 (1,0 pt)** se corrige con `show-sql=true`, pidiendo un listado paginado y **contando las líneas `Hibernate:`**:
+!!! danger "Dos ítems que no se corrigen leyendo el código"
+    **El N+1** se corrige con `show-sql=true`, pidiendo un listado paginado y **contando las líneas `Hibernate:`**: tienen que ser **dos**. El `@EntityGraph` viene dado, así que lo que se mira es que no lo hayas roto.
 
-    | Consultas | Nota |
-    |---|:-:|
-    | 2 | **1,0** |
-    | 3–4 | 0,5 |
-    | 1 + tamaño de página | **0** |
+    **La paginación de los demás listados (1,0 pt)** se corrige lanzando `?sort=inventado`, `?size=99999` y `?page=500` **contra todos los listados**, no solo contra el que viene hecho.
 
-    **El *rollback* (0,75 pts)** se corrige apuntando el estado de las filas implicadas, provocando el fallo de la operación transaccional y volviendo a mirar: **los dos listados tienen que ser idénticos**.
-
-    **Y el cambio de motor (0,3 pts)** arrancando con `SPRING_PROFILES_ACTIVE=postgres` y comprobando que `git diff src/main/java/` sale vacío.
-
-    Un programa con N+1 o sin *rollback* funciona perfectamente y pasa cualquier prueba manual.
-
-**Mínimos:** el bloque 1 no puede quedar en 0, y tampoco el ítem de `LAZY`.
+!!! success "Cuatro horas, y lo que da tiempo"
+    | | Qué | Tiempo |
+    |:-:|---|:-:|
+    | 1 | Leer los mapeadores y escribir **la entidad y los DTOs** | 50 min |
+    | 2 | Completar el repositorio y las excepciones | 25 min |
+    | 3 | **El servicio: CRUD y reglas** | 70 min |
+    | 4 | **El controlador: los cinco endpoints** | 40 min |
+    | 5 | Los filtros que faltan y paginar el segundo listado | 35 min |
+    | 6 | El manejador y las cinco peticiones de Bruno | 20 min |
+    | | | **4 h** |
 
 ---
 

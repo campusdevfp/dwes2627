@@ -50,6 +50,19 @@ Si no dice nada, se devuelve el formato por defecto, que es **JSON**.
 
 ---
 
+!!! success "Este tema son DOS cosas independientes, y una línea que las junta"
+    Léelo con este mapa en la cabeza, porque se entiende mucho mejor:
+
+    | | Qué resuelve | Dónde se escribe |
+    |---|---|---|
+    | **2.1 · Paginar** | Traer **un trozo** en vez de toda la tabla | Cambiar el tipo de retorno del repositorio y poner `Pageable` en el controlador |
+    | **2.2 · Filtrar** | Que el cliente pueda **combinar filtros opcionales** | Acumular condiciones en el servicio con `if` y `.and(...)` |
+    | **Juntarlas** | Las dos a la vez | **Una línea**: `repositorio.findAll(spec, pageable)` |
+
+    Primero cada una por su lado, y al final se juntan sin hacer nada especial.
+
+---
+
 ## 2.1. Paginación y ordenación
 
 **El problema.** Un `findAll()` sobre una tabla con 50.000 filas las trae todas: a la base de datos, a la memoria del servidor y por la red hasta el cliente. Con paginación se piden **de veinte en veinte**.
@@ -275,6 +288,15 @@ spring.data.web.pageable.max-page-size=100
 | `?sort=passwordHash` | Ordena por un campo que no publicas | Lo ignora |
 | `?page=500` (fuera de rango) | **200 con `content: []`** | Igual: es correcto, no es un 404 |
 
+!!! success "Resumen de la paginación, en tres líneas"
+    ```java
+    Page<Producto> findByDeletedFalse(Pageable pageable);                  // 1 · repositorio
+    @PageableDefault(size = 20, sort = "id") Pageable pageable             // 2 · controlador
+    return repositorio.findByDeletedFalse(pageable).map(mapper::toResponse); // 3 · servicio
+    ```
+
+    **Eso es todo.** Lo demás —`?page=`, `?size=`, `?sort=`, el `LIMIT`, el `OFFSET`, el `count`— lo pone Spring.
+
 ---
 
 ## 2.2. Criterios de búsqueda
@@ -310,7 +332,22 @@ long           count(Specification<Producto> spec);
 
 ### 2.2.2. Qué es una `Specification`
 
-Es una función que recibe tres cosas y devuelve **una condición**:
+**Es un trozo de `WHERE` guardado en una variable.**
+
+```java
+// esto vale  WHERE is_deleted = false
+Specification<Producto> noBorrados = (root, query, cb) -> cb.isFalse(root.get("deleted"));
+```
+
+Y como es un objeto, **se le pueden ir pegando más condiciones**:
+
+```java
+spec = spec.and(otraCondicion);      // le añade un AND
+```
+
+Ahí está toda la gracia: en vez de escribir la consulta entera de una vez, **la vas montando a trozos** según lo que haya pedido el cliente.
+
+Mirado de cerca, es una función que recibe tres cosas y devuelve **una condición**:
 
 ```java
 Specification<Producto> porNombre =
@@ -338,6 +375,15 @@ cb.isNull(root.get("socio"))   ·  cb.isNotNull(...)        // IS NULL
 
 root.get("categoria").get("nombre")                        // navega la relación: JOIN
 ```
+
+!!! success "Lo que genera cada trozo"
+    | Si el cliente manda | El `WHERE` que sale |
+    |---|---|
+    | *(nada)* | `is_deleted = false` |
+    | `?nombre=tec` | `is_deleted = false AND lower(nombre) LIKE '%tec%'` |
+    | `?nombre=tec&conStock=true` | `is_deleted = false AND lower(nombre) LIKE '%tec%' AND stock > 0` |
+
+    **Y añadir un cuarto filtro es añadir un cuarto `if`.** Con métodos derivados del nombre harían falta dieciséis.
 
 !!! warning "Los nombres son los de la ENTIDAD, no los de la tabla"
     `root.get("createdAt")`, no `root.get("created_at")`. Si te equivocas, el error sale al ejecutar la consulta:
@@ -401,7 +447,15 @@ public List<ProductoResponse> buscar(Optional<String> categoria,
 
 ### 2.2.4. Criterios y paginación a la vez
 
-Se juntan sin hacer nada especial: **el mismo `spec`, y el `Pageable` como segundo argumento.**
+**Aquí no hay truco: no hay que hacer nada especial.**
+
+Al extender `JpaSpecificationExecutor`, el repositorio ya tiene este método:
+
+```java
+Page<Producto> findAll(Specification<Producto> spec, Pageable pageable);
+```
+
+Así que **le pasas las dos cosas y ya está**: el mismo `spec` que has ido montando, y el `Pageable` que te ha dado el controlador.
 
 ```java title="El servicio, ahora paginado"
 @Override
