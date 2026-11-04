@@ -22,7 +22,7 @@ Dos APIs REST completas con **Maven, Spring Web y H2 por JDBC**. Se teclean de a
 # Proyecto A · API de Funkos
 
 ```
-GET    /api/v1/funkos          ?categoria= &nombre= &precioMax=
+GET    /api/v1/funkos?categoria=disney&nombre=mic&precioMax=20
 GET    /api/v1/funkos/{id}
 POST   /api/v1/funkos
 PUT    /api/v1/funkos/{id}
@@ -905,7 +905,7 @@ PORT=9090 SPRING_PROFILES_ACTIVE=prod java -jar target/funkos-api-0.0.1-SNAPSHOT
 GET    /api/v1/categorias
 GET    /api/v1/categorias/{id}
 
-GET    /api/v1/productos            ?categoria= &nombre= &conStock=
+GET    /api/v1/productos?categoria=informatica&nombre=tec&conStock=true
 GET    /api/v1/productos/{id}
 POST   /api/v1/productos
 PATCH  /api/v1/productos/{id}

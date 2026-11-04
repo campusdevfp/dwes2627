@@ -561,13 +561,13 @@ public interface LibrosRepository
 
 | Método | Ruta | Devuelve | |
 |---|---|---|:-:|
-| `GET` | `/api/v1/libros` · `?page=` `&size=` `&sort=` `&editorial=` `&titulo=` `&precioMax=` | **200** con una página | ✅ dado |
+| `GET` | `/api/v1/libros` · admite `page`, `size`, `sort`, `editorial`, `titulo` y `precioMax` | **200** con una página | ✅ dado |
 | `GET` | `/api/v1/libros/{id}` | **200** | ❌ |
 | `POST` | `/api/v1/libros` | **201** + `Location` | ❌ |
 | `PUT` | `/api/v1/libros/{id}` | **200** | ❌ |
 | `PATCH` | `/api/v1/libros/{id}` | **200** | ❌ |
 | `DELETE` | `/api/v1/libros/{id}` | **204** · borrado lógico | ❌ |
-| `GET` | `/api/v1/editoriales` · `?page=` `&size=` `&sort=` | **200** con una página | ❌ |
+| `GET` | `/api/v1/editoriales` · admite `page`, `size` y `sort` | **200** con una página | ❌ |
 | `GET` | `/api/v1/editoriales/{id}` | **200**, con su número de libros | ❌ |
 | `POST` | `/api/v1/editoriales` | **201** + `Location` | ❌ |
 | `DELETE` | `/api/v1/editoriales/{id}` | **204**, o **409** si tiene libros | ❌ |
@@ -926,11 +926,11 @@ public interface ProductosRepository
 
 | Método | Ruta | Devuelve | |
 |---|---|---|:-:|
-| `GET` | `/api/v1/productos` · `?page=` `&size=` `&sort=` `&categoria=` `&proveedor=` `&nombre=` `&conStock=` | **200** con una página | ✅ dado |
+| `GET` | `/api/v1/productos` · admite `page`, `size`, `sort`, `categoria`, `proveedor`, `nombre` y `conStock` | **200** con una página | ✅ dado |
 | `GET` | `/api/v1/productos/{id}` · `POST` · `PUT` · `PATCH` · `DELETE` | 200 · 201 · 200 · 200 · 204 | ❌ |
-| `GET` | `/api/v1/categorias` · `?page=` `&size=` `&sort=` | **200** con una página | ❌ |
+| `GET` | `/api/v1/categorias` · admite `page`, `size` y `sort` | **200** con una página | ❌ |
 | `GET` | `/api/v1/categorias/{id}` · `POST` · `DELETE` | 200 · 201 · 204 o **409** si tiene productos | ❌ |
-| `GET` | `/api/v1/proveedores` · `?page=` `&size=` `&sort=` | **200** con una página | ❌ |
+| `GET` | `/api/v1/proveedores` · admite `page`, `size` y `sort` | **200** con una página | ❌ |
 | `GET` | `/api/v1/proveedores/{id}` · `POST` · `DELETE` | 200 · 201 · 204 o **409** si tiene productos | ❌ |
 
 **Los cuatro filtros del listado** *(el primero viene resuelto)*:

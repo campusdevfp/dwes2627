@@ -21,14 +21,14 @@ Dos APIs REST **completas**, desde cero hasta el `.jar`, con **CRUD entero, pagi
 Una API de funkos agrupados por categoría.
 
 ```
-GET    /api/v1/funkos          ?page= &size= &sort= &categoria= &nombre= &precioMax=
+GET    /api/v1/funkos?page=0&size=20&sort=precio,desc&categoria=anime&nombre=go&precioMax=25
 GET    /api/v1/funkos/{id}
 POST   /api/v1/funkos
 PUT    /api/v1/funkos/{id}
 PATCH  /api/v1/funkos/{id}
 DELETE /api/v1/funkos/{id}     ← borrado lógico
 
-GET    /api/v1/categorias      ?page= &size= &sort=
+GET    /api/v1/categorias?page=0&size=20&sort=nombre,asc
 GET    /api/v1/categorias/{id}
 POST   /api/v1/categorias
 DELETE /api/v1/categorias/{id}
@@ -1497,17 +1497,17 @@ java -jar target/funkos-api-0.0.1-SNAPSHOT.jar --spring.profiles.active=postgres
 Una API de discos, donde **cada disco tiene un artista y un sello discográfico**. Son **dos relaciones 1:N sobre la misma entidad central**.
 
 ```
-GET    /api/v1/discos          ?page= &size= &sort= &artista= &sello= &titulo= &anioMin=
+GET    /api/v1/discos?page=0&size=20&sort=anio,desc&artista=radiohead&sello=warner&titulo=ok&anioMin=2000
 GET    /api/v1/discos/{id}
 POST   /api/v1/discos
 PUT    /api/v1/discos/{id}
 PATCH  /api/v1/discos/{id}
 DELETE /api/v1/discos/{id}     ← borrado lógico
 
-GET    /api/v1/artistas        ?page= &size= &sort= &pais=
+GET    /api/v1/artistas?page=0&size=20&sort=nombre,asc&pais=espana
 GET    /api/v1/artistas/{id}   · POST · DELETE
 
-GET    /api/v1/sellos          ?page= &size= &sort= &activo=
+GET    /api/v1/sellos?page=0&size=20&sort=nombre,asc&activo=true
 GET    /api/v1/sellos/{id}     · POST · DELETE
 ```
 

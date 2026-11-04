@@ -10,22 +10,24 @@
 
 | | | Qué se aprende |
 |:-:|---|---|
-| **1** | [Spring Data y Spring Data JPA](01-spring-data-jpa-sql.md) | Conexión, entidades, identificadores, relaciones, `LAZY`, repositorios, JPQL y testing |
-| **2** | [Negociación de contenido y paginación](02-resultados-avanzados.md) | `Page`, `Pageable`, `Sort`, enlaces de paginación y criterios con `Specification` |
+| **1** | [Spring Data y Spring Data JPA](01-spring-data-jpa-sql.md) | Conexión, entidades, identificadores, relaciones, `LAZY`, repositorios y JPQL |
+| **2** | [Negociación de contenido y paginación](02-resultados-avanzados.md) | `Page`, `Pageable`, `Sort` y criterios combinables con `Specification` |
 | **3** | [Referencia de Spring Data JPA](03-referencias.md) | **Para consultar**: JPA, Spring Data, Bean Validation y `@Transactional`, anotación a anotación |
-| **4** | [Dos proyectos paso a paso](04-proyectos.md) | Los **dos de la UT4 migrados a Spring Data JPA**, con **paginación**, y H2 o PostgreSQL |
+| **4** | [Dos proyectos paso a paso](04-proyectos.md) | **A**: 2 entidades y una 1:N · **B**: 3 entidades y dos 1:N. CRUD completo, paginación y criterios, con H2 o PostgreSQL |
+| **5** | [Ampliación · MongoDB](05-mongodb.md) | :material-star-outline: **No entra en el examen.** El mismo Spring Data, sobre una base de datos de documentos |
 
 | | |
 |---|---|
 | [**Examen práctico**](examen.md) | **Dos enunciados** del formato del examen: uno de 2 tablas y otro de 3, con la rúbrica |
 | [**Chuleta**](chuleta.md) | Referencia en una página · **[PDF para el examen](../pdf/chuleta-ut5.pdf)** |
 
-!!! info "Cómo se usan los tres primeros temas"
+!!! info "Cómo se usa cada tema"
     | | |
     |---|---|
     | **Temas 1 y 2** | La teoría, con los ejemplos del material de referencia del curso |
     | **Tema 3** | El diccionario de anotaciones, **para tenerlo abierto mientras programas** |
     | **Tema 4** | Donde se escribe de verdad: los dos proyectos, paso a paso |
+    | **Tema 5** | **Ampliación**: se lee si te interesa. Ni entra en el examen ni tiene ejercicios |
 
 !!! success "Lo primero que se hace en la unidad"
     Borrar `FunkosRepositoryJdbc` y `FunkoRowMapper` de la [UT4](../ut4/05-proyectos.md) y sustituirlos por una interfaz **sin cuerpo**. Y comprobar que el controlador, el servicio, los DTOs y los tests de capa web **no se tocan**.
