@@ -402,6 +402,12 @@ if (repositorio.descontarStock(id, cantidad) == 0)
 ## 9 · `@Transactional`
 
 ```java
+import org.springframework.transaction.annotation.Transactional;   // ✅ ESTA
+// NO: jakarta.transaction.Transactional  ← no tiene readOnly
+```
+
+
+```java
 @Transactional(readOnly = true)              // lecturas
 @Transactional                               // escrituras
 @Transactional(rollbackFor = Exception.class)

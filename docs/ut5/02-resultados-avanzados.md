@@ -12,6 +12,9 @@
 
 ![](../images/banner10.png)
 
+!!! abstract "Transparencias de este tema"
+    Paginación, ordenación y criterios en diapositivas, con ejemplos de `curl` y los errores típicos: **[abrir en PDF](../archivos/ut5-transparencias-temas-1-2.pdf){ target="_blank" }** (diapositivas 25–49) · [todas las transparencias](transparencias.md)
+
 📝 **Nota del Profesor**
 > La paginación es esencial para APIs que manejan grandes cantidades de datos. Nunca devuelvas todos los registros sin paginar.
 
@@ -263,7 +266,7 @@ private Pageable sanear(Pageable p) {
     return PageRequest.of(
             p.getPageNumber(),
             Math.min(p.getPageSize(), 100),                       // tope de tamaño
-            orden.isEmpty() ? Sort.by("id") : Sort.by(orden));    // orden por defecto
+            orden.isEmpty() ? Sort.by("id") : Sort.by(orden).and(Sort.by("id")));  // por defecto, o desempate por id
 }
 ```
 

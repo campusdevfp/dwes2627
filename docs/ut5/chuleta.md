@@ -267,7 +267,7 @@ private Pageable sanear(Pageable p) {                   // lista BLANCA + tope
     var orden = p.getSort().stream()
                  .filter(o -> ok.contains(o.getProperty())).toList();
     return PageRequest.of(p.getPageNumber(), Math.min(p.getPageSize(), 100),
-                          orden.isEmpty() ? Sort.by("id") : Sort.by(orden));
+                          orden.isEmpty() ? Sort.by("id") : Sort.by(orden).and(Sort.by("id")));
 }
 ```
 
@@ -350,6 +350,12 @@ return repositorio.findAll(spec, pageable).map(mapper::toResponse);
 :material-alert: Con **uno o dos** filtros, dos consultas derivadas son más legibles que una `Specification`.
 
 ## `@Transactional`
+
+```java
+import org.springframework.transaction.annotation.Transactional;   // ✅ ESTA
+// NO: jakarta.transaction.Transactional  ← no tiene readOnly
+```
+
 
 ```java
 @Transactional(readOnly = true)              // lecturas
@@ -477,7 +483,7 @@ docker compose down -v                # el -v BORRA los datos
 
 ---
 
-## Los catorce errores del examen
+## Los quince errores del examen
 
 | | Síntoma | Causa |
 |:-:|---|---|
@@ -493,5 +499,6 @@ docker compose down -v                # el -v BORRA los datos
 | 10 | Base de datos vacía tras reiniciar | `ddl-auto=create-drop` en `dev` o `prod` |
 | 11 | `duplicate key value` en el primer POST con PostgreSQL | Falta el `setval` de la secuencia |
 | 12 | `?sort=inventado` → 500 | `Pageable` sin lista blanca de campos |
-| 13 | El listado devuelve una `List` con toda la tabla | Falta `Pageable` en el repositorio y el controlador |
-| 14 | `bru run` falla sin llegar a lanzar peticiones | Falta `bruno.json`, o el entorno no se pasa con `--env local` |
+| 13 | `@Transactional(readOnly = true)` no compila | Import de `jakarta.transaction`, no de `org.springframework` |
+| 14 | El listado devuelve una `List` con toda la tabla | Falta `Pageable` en el repositorio y el controlador |
+| 15 | `bru run` falla sin llegar a lanzar peticiones | Falta `bruno.json`, o el entorno no se pasa con `--env local` |

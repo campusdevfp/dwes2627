@@ -153,7 +153,7 @@ public class LibrosRestController {
         return PageRequest.of(
                 p.getPageNumber(),
                 Math.min(p.getPageSize(), 100),
-                orden.isEmpty() ? Sort.by("id") : Sort.by(orden));
+                orden.isEmpty() ? Sort.by("id") : Sort.by(orden).and(Sort.by("id")));
     }
 
     // ───────── Y AQUI ESCRIBES TU ─────────
@@ -192,14 +192,7 @@ public Page<LibroResponse> buscar(Optional<String> editorial,
                                   Pageable pageable) {
 
     // ───────── DADO · la condicion base: los no borrados ─────────
-    //   El fetch trae la editorial en la misma consulta (evita el N+1).
-    //   El if es porque en la consulta del count NO se puede hacer fetch.
-    Specification<Libro> spec = (root, query, cb) -> {
-        if (query.getResultType() != Long.class && query.getResultType() != long.class) {
-            root.fetch("editorial", JoinType.LEFT);
-        }
-        return cb.isFalse(root.get("deleted"));
-    };
+    Specification<Libro> spec = (root, query, cb) -> cb.isFalse(root.get("deleted"));
 
     // ───────── DADO · el primer filtro, como ejemplo ─────────
     if (editorial.isPresent()) {
@@ -537,6 +530,11 @@ public interface LibrosRepository
     /** ✅ DADO · listado paginado trayendo la editorial (evita el N+1). */
     @EntityGraph(attributePaths = {"editorial"})
     Page<Libro> findByDeletedFalse(Pageable pageable);
+
+    /** ✅ DADO · el buscador, redeclarado SOLO para ponerle el @EntityGraph. */
+    @Override
+    @EntityGraph(attributePaths = {"editorial"})
+    Page<Libro> findAll(Specification<Libro> spec, Pageable pageable);
 
     /** ✅ DADO · el borrado logico. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -904,6 +902,11 @@ public interface ProductosRepository
     /** ✅ DADO · listado paginado trayendo LAS DOS relaciones. */
     @EntityGraph(attributePaths = {"categoria", "proveedor"})
     Page<Producto> findByDeletedFalse(Pageable pageable);
+
+    /** ✅ DADO · el buscador, redeclarado SOLO para ponerle el @EntityGraph. */
+    @Override
+    @EntityGraph(attributePaths = {"categoria", "proveedor"})
+    Page<Producto> findAll(Specification<Producto> spec, Pageable pageable);
 
     /** ✅ DADO · el borrado logico. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

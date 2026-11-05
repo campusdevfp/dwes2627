@@ -199,10 +199,11 @@ nav:
       - 1. Spring Data y Spring Data JPA: ut5/01-spring-data-jpa-sql.md
       - 2. Negociación de contenido y paginación: ut5/02-resultados-avanzados.md
       - 3. Referencia de Spring Data JPA: ut5/03-referencias.md
-      - 4. Dos proyectos paso a paso: ut5/04-proyectos.md
+      - 4. Tres proyectos paso a paso: ut5/04-proyectos.md
       - 5. Ampliación · MongoDB: ut5/05-mongodb.md
       - Examen práctico: ut5/examen.md
       - Chuleta (PDF): ut5/chuleta.md
+      - Transparencias · temas 1 y 2: ut5/transparencias.md
   - 2.º trimestre · 80 h:
     - Proyecto · Pulso de Madrid:
       - proyecto/index.md

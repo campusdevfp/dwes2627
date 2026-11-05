@@ -1,18 +1,26 @@
-# 4. Dos proyectos paso a paso
+# 4. Tres proyectos paso a paso
 
-Dos APIs REST **completas**, desde cero hasta el `.jar`, con **CRUD entero, paginación, ordenación y criterios de búsqueda**.
+Tres APIs REST **completas**, desde cero hasta el `.jar`, con **CRUD entero, paginación, ordenación y criterios de búsqueda**.
 
 | | Proyecto | Entidades | Relaciones | Lo que añade |
 |:-:|---|:-:|---|---|
 | **A** | [Funkos](#proyecto-a-funkos) | 2 | **Una 1:N**: categoría → funkos | Las capas con JPA, paginación, ordenación y tres filtros |
 | **B** | [Discos](#proyecto-b-discos) | 3 | **Dos 1:N**: artista → discos, sello → discos | Dos relaciones a la vez, `@EntityGraph` doble y cuatro filtros |
+| **C** | [Instituto](#proyecto-c-instituto) | 3 | **Dos 1:N encadenadas**: curso → alumnos → notas | Una relación **en cadena**, un contador con `@Modifying` y agregados con `@Query` |
 
-**Los dos se arrancan con H2 en fichero y con PostgreSQL**, sin cambiar una línea de Java.
+**Los tres se arrancan con H2 en fichero y con PostgreSQL**, sin cambiar una línea de Java.
 
 !!! info "Cómo se trabaja"
     No se lee: **se teclea**. Cada paso deja el proyecto arrancando, y acaba diciendo qué comprobar.
 
     `git commit` al final de cada paso, que es la única forma de volver atrás cuando el paso 9 rompe algo del paso 4.
+
+!!! success "Cómo usar los tres"
+    | | |
+    |---|---|
+    | **A · Funkos** | **Hazlo entero y despacio.** Es donde se aprenden las capas con JPA |
+    | **B · Discos** | Igual, pero con **dos relaciones**. Ya vas más rápido porque el patrón se repite |
+    | **C · Instituto** | **Cadena de tres tablas**, un contador y consultas de agregado. **Es el más completo**: hazlo cuando A y B te salgan solos |
 
 ---
 
@@ -70,22 +78,59 @@ unzip funkos-api.zip -d funkos-api && cd funkos-api
 ./mvnw spring-boot:run
 ```
 
-**Los paquetes, por capas y por recurso:**
+**Los paquetes, por capas y por recurso.** Este es el proyecto terminado, fichero a fichero: cada clase que escribas en los pasos siguientes va **exactamente aquí**.
 
 ```
 src/main/java/es/iesx/funkos/
 ├── FunkosApiApplication.java
+│
 ├── common/
-│   └── GlobalExceptionHandler.java
+│   └── GlobalExceptionHandler.java                  paso 8
+│
 ├── categorias/
-│   ├── controllers/   dto/   exceptions/
-│   ├── mappers/       models/
-│   ├── repositories/  services/
+│   ├── models/        Categoria.java                paso 3
+│   ├── repositories/  CategoriasRepository.java     paso 5
+│   ├── dto/           CategoriaResponse.java        paso 6
+│   │                  CategoriaCreateRequest.java
+│   ├── mappers/       CategoriaMapper.java          paso 7
+│   ├── exceptions/    CategoriaNotFoundException.java   paso 8
+│   │                  CategoriaConflictException.java
+│   ├── services/      CategoriasService.java        paso 9  ← la interfaz
+│   │                  CategoriasServiceImpl.java          ← la implementación
+│   └── controllers/   CategoriasRestController.java paso 10
+│
 └── funkos/
-    ├── controllers/   dto/   exceptions/
-    ├── mappers/       models/
-    ├── repositories/  services/
+    ├── models/        Funko.java                    paso 3
+    ├── repositories/  FunkosRepository.java         paso 5
+    ├── dto/           FunkoResponse.java            paso 6
+    │                  FunkoCreateRequest.java
+    │                  FunkoUpdateRequest.java
+    ├── mappers/       FunkoMapper.java              paso 7
+    ├── exceptions/    FunkoNotFoundException.java   paso 8
+    │                  FunkoConflictException.java
+    │                  FunkoBadRequestException.java
+    ├── services/      FunkosService.java            paso 9  ← la interfaz
+    │                  FunkosServiceImpl.java              ← la implementación
+    └── controllers/   FunkosRestController.java     paso 10
+
+src/main/resources/
+├── application.properties                           paso 2
+├── application-dev.properties
+├── application-postgres.properties
+├── application-prod.properties
+├── data.sql                                         paso 4
+└── data-postgres.sql
 ```
+
+**Son 24 clases.** Si al terminar te sobra o te falta alguna, o hay una en otra carpeta, es lo primero que hay que mirar.
+
+!!! danger "Cada clase en el paquete de SU recurso"
+    `Funko`, `FunkosRepository` y `FunkosService` van en **`funkos/`**; `Categoria`, `CategoriasRepository` y `CategoriasService` van en **`categorias/`**.
+
+    Cruzarlas **compila igual**, así que nadie avisa. Y cuando el IDE crea una clase en el paquete equivocado —por ejemplo un `Categoria` vacío dentro de `funkos/models`— acabas con **dos clases con el mismo nombre**, y el día que un `import` apunte a la que no es, el error no se parecerá en nada a la causa.
+
+!!! info "Si `start.spring.io` te da Spring Boot 4"
+    El `curl` de arriba fija la **3.5.6**, que es con la que está escrito el material. Si creas el proyecto desde la web y te sale una **4.x**, todo funciona igual salvo **un import** del paso 8, que está avisado allí.
 
 !!! success "Comprueba el paso 1"
     `./mvnw spring-boot:run` arranca y en el log aparece `Tomcat started on port 8080`.
@@ -444,6 +489,7 @@ package es.iesx.funkos.funkos.repositories;
 
 import es.iesx.funkos.funkos.models.Funko;
 import org.springframework.data.domain.*;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 
@@ -464,6 +510,14 @@ public interface FunkosRepository
     @EntityGraph(attributePaths = {"categoria"})
     Page<Funko> findByDeletedFalse(Pageable pageable);
 
+    /**
+     * El buscador del paso 11. Este metodo YA lo trae JpaSpecificationExecutor:
+     * lo volvemos a declarar SOLO para ponerle el @EntityGraph.
+     */
+    @Override
+    @EntityGraph(attributePaths = {"categoria"})
+    Page<Funko> findAll(Specification<Funko> spec, Pageable pageable);
+
     // ── borrado logico ────────────────────────────────────────────────
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
@@ -482,6 +536,7 @@ public interface FunkosRepository
     | `extends JpaSpecificationExecutor<Funko>` | Añade `findAll(spec, pageable)` para los filtros del paso 11 |
     | `findByIdAndDeletedFalse` | **Derivada del nombre**: Spring escribe el SQL leyendo el método |
     | `@EntityGraph(attributePaths = {"categoria"})` | Trae la categoría en la misma consulta: **sin esto hay N+1** |
+    | `findAll(Specification, Pageable)` redeclarado | Ya existía; se repite **solo para ponerle el `@EntityGraph`** al buscador del paso 11 |
     | `@Modifying` + `@Query` | Para un `UPDATE` masivo. Necesita `@Transactional` en quien lo llame |
 
 !!! danger "Un nombre mal escrito impide ARRANCAR"
@@ -755,6 +810,23 @@ public class GlobalExceptionHandler {
 }
 ```
 
+!!! danger "Cuidado con dos `import` de esta clase"
+    **`PropertyReferenceException` cambió de paquete en Spring Boot 4.** Usa el de tu versión:
+
+    | Tu proyecto | El import |
+    |---|---|
+    | **Spring Boot 3.x** *(el del `curl` del paso 1)* | `import org.springframework.data.mapping.PropertyReferenceException;` |
+    | **Spring Boot 4.x** | `import org.springframework.data.core.PropertyReferenceException;` |
+
+    Si pones el que no es, el error es `cannot find symbol` en ese import y nada más. La versión la ves en el `<parent>` del `pom.xml`.
+
+    Y el otro de siempre:
+
+    ```java
+    import org.springframework.transaction.annotation.Transactional;      // ✅
+    // NO: jakarta.transaction.Transactional  ← no tiene readOnly
+    ```
+
 !!! success "Tus excepciones NO van aquí"
     `FunkoNotFoundException` y las demás llevan su `@ResponseStatus` en la propia clase: **Spring las traduce solas**.
 
@@ -763,6 +835,20 @@ public class GlobalExceptionHandler {
 ---
 
 ## Paso 9 · El servicio: el CRUD completo
+
+!!! warning "Antes de empezar: cada clase, en SU paquete"
+    Es el fallo de organización más repetido, y el proyecto **compila igual**, así que no avisa nada:
+
+    ```
+    funkos/services/FunkosService.java          ✅   categorias/services/CategoriasService.java      ✅
+    funkos/services/FunkosServiceImpl.java      ✅   categorias/services/CategoriasServiceImpl.java  ✅
+
+    categorias/services/FunkosServiceImpl.java  ❌   funkos/services/CategoriasService.java          ❌
+    ```
+
+    Y **no puede haber dos clases `Categoria`**. Si el IDE te ha creado una vacía en otro paquete, bórrala: el día que un `import` apunte a la que no es, el error no se parecerá en nada a la causa.
+
+
 
 ```java title="funkos/services/FunkosService.java"
 package es.iesx.funkos.funkos.services;
@@ -913,6 +999,25 @@ public class FunkosServiceImpl implements FunkosService {
 }
 ```
 
+```java title="categorias/services/CategoriasService.java"
+package es.iesx.funkos.categorias.services;
+
+import es.iesx.funkos.categorias.dto.*;
+import org.springframework.data.domain.*;
+
+public interface CategoriasService {
+    Page<CategoriaResponse> findAll(Pageable pageable);
+    CategoriaResponse findById(Long id);
+    CategoriaResponse save(CategoriaCreateRequest request);
+    void deleteById(Long id);
+}
+```
+
+!!! warning "`@Transactional`, en la implementación"
+    La interfaz **solo declara los métodos**. `@Transactional` y `@Override` van en la clase que la implementa.
+
+    Si lo pones también en la interfaz **funciona igual** —Spring lo encuentra en los dos sitios—, pero tenerlo en dos lugares es la forma más fácil de que un día no coincidan. **Un solo sitio, y siempre el mismo: la implementación.**
+
 ```java title="categorias/services/CategoriasServiceImpl.java"
 @Service
 public class CategoriasServiceImpl implements CategoriasService {
@@ -975,6 +1080,31 @@ public class CategoriasServiceImpl implements CategoriasService {
     }
 }
 ```
+
+!!! danger "Los `@Transactional` no son decorativos: sin ellos, tres cosas se rompen"
+    | Método | Si le falta `@Transactional` |
+    |---|---|
+    | `findById` | **`LazyInitializationException`**: el mapeador lee `getCategoria()` con la sesión ya cerrada |
+    | `replace` y `update` | **El cambio no se guarda.** Devuelven 200, pero fuera de transacción no hay *dirty checking*: la entidad está *detached* y los `setters` no llegan a la base de datos |
+    | `deleteById` | **`TransactionRequiredException`**: el `@Modifying` del repositorio exige transacción en quien lo llama |
+
+    Los dos peores son los del medio, porque **la API responde 200 y parece que funciona**. Se detecta haciendo un PATCH y volviendo a pedir el recurso.
+
+!!! danger "Si `@Transactional(readOnly = true)` no compila, es el `import`"
+    Hay **dos** anotaciones que se llaman `@Transactional`, y el IDE propone antes la que no sirve:
+
+    | Import | ¿Tiene `readOnly`? |
+    |---|---|
+    | `jakarta.transaction.Transactional` | ❌ **No** |
+    | **`org.springframework.transaction.annotation.Transactional`** | ✅ **Sí** |
+
+    ```
+    error: annotation @Transactional does not have an attribute named readOnly
+    ```
+
+    Lo que despista es que **los métodos con `@Transactional` a secas sí compilan con las dos**, así que el error sale solo en los de lectura.
+
+    En IntelliJ: borra el import, pon el cursor sobre la anotación y <kbd>Alt</kbd>+<kbd>Intro</kbd> → elige la de `org.springframework`.
 
 !!! success "Las seis reglas, y dónde vive cada una"
     | | Regla | Dónde | Código |
@@ -1072,7 +1202,7 @@ public class FunkosRestController {
         return PageRequest.of(
                 p.getPageNumber(),
                 Math.min(p.getPageSize(), 100),
-                orden.isEmpty() ? Sort.by("id") : Sort.by(orden));
+                orden.isEmpty() ? Sort.by("id") : Sort.by(orden).and(Sort.by("id")));
     }
 }
 ```
@@ -1169,6 +1299,14 @@ public interface FunkosService {
 !!! info "`findAll` y `buscar` conviven"
     `findAll(pageable)` usa la consulta derivada con `@EntityGraph`; `buscar(...)` usa la `Specification`. **El controlador llama al segundo**, y el primero se queda por si lo necesitas desde otro sitio.
 
+**Y el método en la implementación.** Necesita tres `import` más en `FunkosServiceImpl`:
+
+```java
+import org.springframework.data.jpa.domain.Specification;
+import java.math.BigDecimal;
+import java.util.Optional;
+```
+
 ```java title="funkos/services/FunkosServiceImpl.java"
 @Override
 @Transactional(readOnly = true)
@@ -1203,7 +1341,7 @@ public Page<FunkoResponse> buscar(Optional<String> categoria,
 }
 ```
 
-**2 · Y el controlador pasa a usarlo:**
+**2 · Y en el controlador, este método SUSTITUYE al `findAll` del paso 10.** Borra aquel y pon este, con dos `import` más (`java.math.BigDecimal` y `java.util.Optional`):
 
 ```java title="funkos/controllers/FunkosRestController.java"
 @GetMapping
@@ -1218,25 +1356,31 @@ public ResponseEntity<Page<FunkoResponse>> buscar(
 }
 ```
 
+!!! danger "No dejes los dos `@GetMapping` a la vez"
+    `findAll` y `buscar` responden a **la misma ruta y el mismo verbo**, `GET /api/v1/funkos`. Si están los dos, la aplicación **no arranca**:
+
+    ```
+    Ambiguous mapping. Cannot map 'funkosRestController' method … to {GET [/api/v1/funkos]}:
+    There is already 'funkosRestController' bean method … mapped.
+    ```
+
+    Sin filtros, `buscar` devuelve lo mismo que `findAll`, así que no se pierde nada.
+
 !!! danger "El `deleted = false` va en la condición BASE"
     Si lo pusieras dentro de uno de los `if`, en cuanto el cliente no mandara ese filtro **los funkos borrados volverían a aparecer**. Por eso se escribe una vez, antes de todos los `if`.
 
-!!! warning "El `@EntityGraph` NO se aplica a `findAll(spec, pageable)`"
-    Ese método viene de `JpaSpecificationExecutor`, y no es tuyo: no puedes anotarlo. Como el mapeador lee `getCategoria()`, el buscador haría **1 + N consultas**.
+!!! warning "Por qué el repositorio redeclara `findAll(spec, pageable)`"
+    El mapeador lee `getCategoria().getNombre()`. Sin nada más, el buscador haría **una consulta para la página y otra por cada funko** para ir a buscar su categoría: el N+1.
 
-    La forma limpia de arreglarlo es decirle a la `Specification` que haga el `JOIN` ella misma, **solo cuando no se está contando**:
+    Por eso en el [paso 5](#paso-5-los-repositorios) el repositorio vuelve a declarar ese método **solo para ponerle el `@EntityGraph`**:
 
     ```java
-    Specification<Funko> spec = (root, query, cb) -> {
-        // en la consulta del count no se puede hacer fetch
-        if (query.getResultType() != Long.class && query.getResultType() != long.class) {
-            root.fetch("categoria", JoinType.LEFT);
-        }
-        return cb.isFalse(root.get("deleted"));
-    };
+    @Override
+    @EntityGraph(attributePaths = {"categoria"})
+    Page<Funko> findAll(Specification<Funko> spec, Pageable pageable);
     ```
 
-    Se comprueba contando las líneas `Hibernate:` del log: con `?size=20` tienen que salir **dos**.
+    No hay que escribir nada más: la `Specification` del servicio no cambia. Se comprueba contando las líneas `Hibernate:` del log: con `?size=20` tienen que salir **dos**, la de la página y la del `count`.
 
 ---
 
@@ -1367,7 +1511,7 @@ curl -s "localhost:8080/api/v1/funkos?size=99999" | jq '.pageable.pageSize'
 curl -s "localhost:8080/api/v1/funkos?size=20" > /dev/null
 # En el log tienen que salir DOS lineas "Hibernate:":
 #   la de la pagina (con el join) y la del count.
-# Si salen veintiuna, falta el fetch de la categoria.
+# Si salen veintiuna, falta el @EntityGraph del findAll(spec, pageable).
 ```
 
 ### 12.3 · Lo que tiene que fallar
@@ -1518,11 +1662,12 @@ GET    /api/v1/sellos/{id}     · POST · DELETE
 | **3** | Los datos de prueba | |
 | **4** | Los repositorios, con **`@EntityGraph` doble** | ✅ |
 | **5** | DTOs y mapeadores | |
-| **6** | El servicio: CRUD y **dos relaciones que resolver** | ✅ |
-| **7** | Los controladores | |
-| **8** | **Cuatro filtros**, dos de ellos navegando relaciones | ✅ |
-| **9** | Probarlo todo |  |
-| **10** | PostgreSQL y el `.jar` | |
+| **6** | Las excepciones y el manejador de errores | |
+| **7** | El servicio: CRUD y **dos relaciones que resolver** | ✅ |
+| **8** | Los controladores, **los tres** | |
+| **9** | **Cuatro filtros**, dos de ellos navegando relaciones | ✅ |
+| **10** | Probarlo todo |  |
+| **11** | PostgreSQL y el `.jar` | |
 
 ---
 
@@ -1824,6 +1969,7 @@ public interface SellosRepository extends JpaRepository<Sello, Long> {
 ```
 
 ```java title="discos/repositories/DiscosRepository.java"
+// imports: los mismos del FunkosRepository del proyecto A, Specification incluido
 public interface DiscosRepository
         extends JpaRepository<Disco, Long>,
                 JpaSpecificationExecutor<Disco> {
@@ -1839,6 +1985,11 @@ public interface DiscosRepository
     /** Trae LAS DOS relaciones en la misma consulta. */
     @EntityGraph(attributePaths = {"artista", "sello"})
     Page<Disco> findByDeletedFalse(Pageable pageable);
+
+    /** El buscador del paso 9: se redeclara SOLO para ponerle el @EntityGraph. */
+    @Override
+    @EntityGraph(attributePaths = {"artista", "sello"})
+    Page<Disco> findAll(Specification<Disco> spec, Pageable pageable);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
@@ -1973,7 +2124,54 @@ public class SelloMapper {
 
 ---
 
-## Paso 6 · El servicio: dos relaciones que resolver
+## Paso 6 · Las excepciones y el manejador de errores
+
+**Tres por cada recurso, igual que en el proyecto A.**
+
+```java title="discos/exceptions/"
+@ResponseStatus(HttpStatus.NOT_FOUND)
+public class DiscoNotFoundException extends RuntimeException {
+    public DiscoNotFoundException(Long id) {
+        super("No se ha encontrado el disco con id: " + id);
+    }
+}
+
+@ResponseStatus(HttpStatus.CONFLICT)
+public class DiscoConflictException extends RuntimeException {
+    public DiscoConflictException(String mensaje) { super(mensaje); }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+public class DiscoBadRequestException extends RuntimeException {
+    public DiscoBadRequestException(String mensaje) { super(mensaje); }
+}
+```
+
+```java title="artistas/exceptions/ y sellos/exceptions/"
+@ResponseStatus(HttpStatus.NOT_FOUND)
+public class ArtistaNotFoundException extends RuntimeException {
+    public ArtistaNotFoundException(Long id) {
+        super("No se ha encontrado el artista con id: " + id);
+    }
+}
+
+@ResponseStatus(HttpStatus.CONFLICT)
+public class ArtistaConflictException extends RuntimeException {
+    public ArtistaConflictException(String mensaje) { super(mensaje); }
+}
+
+// Y los dos equivalentes para Sello:
+//   SelloNotFoundException  ·  SelloConflictException
+```
+
+**El `GlobalExceptionHandler` es exactamente el mismo del proyecto A**, sin cambiar una línea: validación, JSON ilegible, tipo erróneo, `?sort=` inventado e integridad de la tabla.
+
+!!! success "Comprueba el paso 6"
+    `grep -rn "ResponseStatusException" src/main/java/` → **vacío**. Si aparece, es que alguna regla está devolviendo HTTP desde el servicio en vez de lanzar una excepción propia.
+
+---
+
+## Paso 7 · El servicio: dos relaciones que resolver
 
 **Las reglas del proyecto B:**
 
@@ -2155,23 +2353,154 @@ public class DiscosServiceImpl implements DiscosService {
 }
 ```
 
-```java title="artistas/services/ArtistasServiceImpl.java (el borrado, R5)"
-@Override
-@Transactional
-public void deleteById(Long id) {
-    var artista = repositorio.findById(id)
-            .orElseThrow(() -> new ArtistaNotFoundException(id));
+```java title="artistas/services/ArtistasService.java y sellos/services/SellosService.java"
+public interface ArtistasService {
+    Page<ArtistaResponse> findAll(Optional<String> pais, Pageable pageable);
+    ArtistaResponse findById(Long id);
+    ArtistaResponse save(ArtistaCreateRequest request);
+    void deleteById(Long id);
+}
 
-    long discos = discosRepository.countByArtistaIdAndDeletedFalse(id);
-    if (discos > 0) {
-        throw new ArtistaConflictException(
-                "No se puede borrar a %s: tiene %d discos"
-                        .formatted(artista.getNombre(), discos));
-    }
-
-    repositorio.deleteById(id);
+public interface SellosService {
+    Page<SelloResponse> findAll(Optional<Boolean> activo, Pageable pageable);
+    SelloResponse findById(Long id);
+    SelloResponse save(SelloCreateRequest request);
+    void deleteById(Long id);
 }
 ```
+
+```java title="artistas/services/ArtistasServiceImpl.java"
+@Service
+public class ArtistasServiceImpl implements ArtistasService {
+
+    private final ArtistasRepository repositorio;
+    private final DiscosRepository discosRepository;
+    private final ArtistaMapper mapper;
+
+    public ArtistasServiceImpl(ArtistasRepository repositorio,
+                               DiscosRepository discosRepository,
+                               ArtistaMapper mapper) {
+        this.repositorio = repositorio;
+        this.discosRepository = discosRepository;
+        this.mapper = mapper;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ArtistaResponse> findAll(Optional<String> pais, Pageable pageable) {
+        var pagina = pais.isPresent()
+                ? repositorio.findByPaisIgnoreCase(pais.get(), pageable)
+                : repositorio.findAll(pageable);
+
+        return pagina.map(a -> mapper.toResponse(
+                a, discosRepository.countByArtistaIdAndDeletedFalse(a.getId())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ArtistaResponse findById(Long id) {
+        var artista = repositorio.findById(id)
+                .orElseThrow(() -> new ArtistaNotFoundException(id));
+
+        return mapper.toResponse(
+                artista, discosRepository.countByArtistaIdAndDeletedFalse(id));
+    }
+
+    @Override
+    @Transactional
+    public ArtistaResponse save(ArtistaCreateRequest request) {
+        if (repositorio.existsByNombreIgnoreCase(request.nombre())) {
+            throw new ArtistaConflictException("Ya existe el artista " + request.nombre());
+        }
+        return mapper.toResponse(repositorio.save(mapper.toModel(request)), 0);
+    }
+
+    /** R5 · un artista con discos NO se borra. */
+    @Override
+    @Transactional
+    public void deleteById(Long id) {
+        var artista = repositorio.findById(id)
+                .orElseThrow(() -> new ArtistaNotFoundException(id));
+
+        long discos = discosRepository.countByArtistaIdAndDeletedFalse(id);
+        if (discos > 0) {
+            throw new ArtistaConflictException(
+                    "No se puede borrar a %s: tiene %d discos"
+                            .formatted(artista.getNombre(), discos));
+        }
+
+        repositorio.deleteById(id);
+    }
+}
+```
+
+```java title="sellos/services/SellosServiceImpl.java"
+@Service
+public class SellosServiceImpl implements SellosService {
+
+    private final SellosRepository repositorio;
+    private final DiscosRepository discosRepository;
+    private final SelloMapper mapper;
+
+    public SellosServiceImpl(SellosRepository repositorio,
+                             DiscosRepository discosRepository,
+                             SelloMapper mapper) {
+        this.repositorio = repositorio;
+        this.discosRepository = discosRepository;
+        this.mapper = mapper;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<SelloResponse> findAll(Optional<Boolean> activo, Pageable pageable) {
+        var pagina = activo.isPresent()
+                ? repositorio.findByActivo(activo.get(), pageable)
+                : repositorio.findAll(pageable);
+
+        return pagina.map(s -> mapper.toResponse(
+                s, discosRepository.countBySelloIdAndDeletedFalse(s.getId())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SelloResponse findById(Long id) {
+        var sello = repositorio.findById(id)
+                .orElseThrow(() -> new SelloNotFoundException(id));
+
+        return mapper.toResponse(sello, discosRepository.countBySelloIdAndDeletedFalse(id));
+    }
+
+    @Override
+    @Transactional
+    public SelloResponse save(SelloCreateRequest request) {
+        if (repositorio.existsByNombreIgnoreCase(request.nombre())) {
+            throw new SelloConflictException("Ya existe el sello " + request.nombre());
+        }
+        return mapper.toResponse(repositorio.save(mapper.toModel(request)), 0);
+    }
+
+    /** R5 · un sello con discos NO se borra. */
+    @Override
+    @Transactional
+    public void deleteById(Long id) {
+        var sello = repositorio.findById(id)
+                .orElseThrow(() -> new SelloNotFoundException(id));
+
+        long discos = discosRepository.countBySelloIdAndDeletedFalse(id);
+        if (discos > 0) {
+            throw new SelloConflictException(
+                    "No se puede borrar %s: tiene %d discos"
+                            .formatted(sello.getNombre(), discos));
+        }
+
+        repositorio.deleteById(id);
+    }
+}
+```
+
+!!! info "El `SelloMapper` y el `ArtistaMapper` necesitan el recuento"
+    Los dos `toResponse` reciben el número de discos como segundo argumento, y **ese número lo calcula una consulta** (`countByArtistaIdAndDeletedFalse`), nunca un `stream` en Java.
+
 
 !!! success "Lo que cambia respecto al proyecto A"
     | | Proyecto A | Proyecto B |
@@ -2185,7 +2514,7 @@ public void deleteById(Long id) {
 
 ---
 
-## Paso 7 · Los controladores
+## Paso 8 · Los controladores
 
 Mismos que el proyecto A, con un `sanear(...)` por controlador:
 
@@ -2247,14 +2576,123 @@ public class DiscosRestController {
                 .filter(o -> permitidos.contains(o.getProperty()))
                 .toList();
         return PageRequest.of(p.getPageNumber(), Math.min(p.getPageSize(), 100),
-                              orden.isEmpty() ? Sort.by("id") : Sort.by(orden));
+                              orden.isEmpty() ? Sort.by("id") : Sort.by(orden).and(Sort.by("id")));
     }
 }
 ```
 
 ---
 
-## Paso 8 · Cuatro filtros, dos navegando relaciones
+```java title="artistas/controllers/ArtistasRestController.java"
+@RestController
+@RequestMapping("${api.path:/api}/${api.version:v1}/artistas")
+public class ArtistasRestController {
+
+    private final ArtistasService servicio;
+
+    public ArtistasRestController(ArtistasService servicio) {
+        this.servicio = servicio;
+    }
+
+    @GetMapping
+    public ResponseEntity<Page<ArtistaResponse>> findAll(
+            @RequestParam Optional<String> pais,
+            @PageableDefault(size = 20, sort = "nombre") Pageable pageable) {
+
+        return ResponseEntity.ok(servicio.findAll(pais, sanear(pageable)));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ArtistaResponse> findById(@PathVariable Long id) {
+        return ResponseEntity.ok(servicio.findById(id));
+    }
+
+    @PostMapping
+    public ResponseEntity<ArtistaResponse> save(@Valid @RequestBody ArtistaCreateRequest dto) {
+        var creado = servicio.save(dto);
+        return ResponseEntity
+                .created(URI.create("/api/v1/artistas/" + creado.id()))
+                .body(creado);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteById(@PathVariable Long id) {
+        servicio.deleteById(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    private Pageable sanear(Pageable p) {
+        var permitidos = Set.of("id", "nombre", "pais");
+        var orden = p.getSort().stream()
+                .filter(o -> permitidos.contains(o.getProperty()))
+                .toList();
+        return PageRequest.of(p.getPageNumber(), Math.min(p.getPageSize(), 100),
+                              orden.isEmpty() ? Sort.by("nombre") : Sort.by(orden).and(Sort.by("id")));
+    }
+}
+```
+
+```java title="sellos/controllers/SellosRestController.java"
+@RestController
+@RequestMapping("${api.path:/api}/${api.version:v1}/sellos")
+public class SellosRestController {
+
+    private final SellosService servicio;
+
+    public SellosRestController(SellosService servicio) {
+        this.servicio = servicio;
+    }
+
+    @GetMapping
+    public ResponseEntity<Page<SelloResponse>> findAll(
+            @RequestParam Optional<Boolean> activo,
+            @PageableDefault(size = 20, sort = "nombre") Pageable pageable) {
+
+        return ResponseEntity.ok(servicio.findAll(activo, sanear(pageable)));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<SelloResponse> findById(@PathVariable Long id) {
+        return ResponseEntity.ok(servicio.findById(id));
+    }
+
+    @PostMapping
+    public ResponseEntity<SelloResponse> save(@Valid @RequestBody SelloCreateRequest dto) {
+        var creado = servicio.save(dto);
+        return ResponseEntity
+                .created(URI.create("/api/v1/sellos/" + creado.id()))
+                .body(creado);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteById(@PathVariable Long id) {
+        servicio.deleteById(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    private Pageable sanear(Pageable p) {
+        var permitidos = Set.of("id", "nombre", "activo");
+        var orden = p.getSort().stream()
+                .filter(o -> permitidos.contains(o.getProperty()))
+                .toList();
+        return PageRequest.of(p.getPageNumber(), Math.min(p.getPageSize(), 100),
+                              orden.isEmpty() ? Sort.by("nombre") : Sort.by(orden).and(Sort.by("id")));
+    }
+}
+```
+
+!!! success "Comprueba el paso 8 · los tres controladores"
+    ```bash
+    curl -s "localhost:8080/api/v1/discos?size=2"    | jq '.totalElements'
+    curl -s "localhost:8080/api/v1/artistas?size=2"  | jq '.totalElements'
+    curl -s "localhost:8080/api/v1/sellos?size=2"    | jq '.totalElements'
+    ```
+
+    **Los tres devuelven un `Page`.** Un listado que devuelva una `List` suelta es el error que se penaliza en el examen.
+
+---
+
+## Paso 9 · Cuatro filtros, dos navegando relaciones
 
 ```java title="discos/services/DiscosServiceImpl.java"
 @Override
@@ -2265,15 +2703,8 @@ public Page<DiscoResponse> buscar(Optional<String> artista,
                                   Optional<Integer> anioMin,
                                   Pageable pageable) {
 
-    // 1 · base: los no borrados, y de paso traemos las dos relaciones
-    Specification<Disco> spec = (root, query, cb) -> {
-        // en la consulta del count no se puede hacer fetch
-        if (query.getResultType() != Long.class && query.getResultType() != long.class) {
-            root.fetch("artista", JoinType.LEFT);
-            root.fetch("sello",   JoinType.LEFT);
-        }
-        return cb.isFalse(root.get("deleted"));
-    };
+    // 1 · base: los no borrados. SIEMPRE se aplica
+    Specification<Disco> spec = (root, query, cb) -> cb.isFalse(root.get("deleted"));
 
     // 2 · un if por filtro. Los dos primeros NAVEGAN la relacion
     if (artista.isPresent()) {
@@ -2299,7 +2730,8 @@ public Page<DiscoResponse> buscar(Optional<String> artista,
                 cb.greaterThanOrEqualTo(root.get("anio"), anioMin.get()));
     }
 
-    // 3 · criterios Y paginacion
+    // 3 · criterios Y paginacion. El @EntityGraph del repositorio trae
+    //     el artista y el sello en la misma consulta
     return repositorio.findAll(spec, pageable).map(mapper::toResponse);
 }
 ```
@@ -2316,21 +2748,18 @@ public Page<DiscoResponse> buscar(Optional<String> artista,
        and upper(s.nombre) = ?
     ```
 
-!!! danger "El `if` del `getResultType()`"
-    `Page` hace **dos** consultas: la de los datos y la del `count`. En la del `count` **no se puede hacer `fetch`**, y si lo intentas:
+!!! danger "El N+1 del buscador, y por qué no aparece aquí"
+    El mapeador lee `getArtista().getNombre()` **y** `getSello().getNombre()`. Sin nada más, con 20 discos el buscador haría **41 consultas**.
 
-    ```
-    org.hibernate.QueryException: query specified join fetching,
-    but the owner of the fetched association was not present in the select list
-    ```
+    No aparece porque en el paso 4 el repositorio **redeclara `findAll(Specification, Pageable)` solo para ponerle el `@EntityGraph`** con las dos relaciones. La `Specification` no tiene que saber nada de eso: solo filtra.
 
-    Por eso se comprueba el tipo de resultado antes de hacer el `fetch`. **Con 16 combinaciones de filtros, este `if` es lo único que hay que recordar.**
+    Se comprueba con el log: con `?size=20` salen **dos** líneas `Hibernate:`, la de la página y la del `count`.
 
 ---
 
-## Paso 9 · Probarlo todo
+## Paso 10 · Probarlo todo
 
-### 9.1 · El CRUD
+### 10.1 · El CRUD
 
 ```bash
 # ── Listar, paginar y ordenar ─────────────────────────────────────────────
@@ -2389,7 +2818,7 @@ curl -s "localhost:8080/api/v1/sellos?activo=false"  | jq '[.content[].nombre]'
 # ["Sello Extinto"]
 ```
 
-### 9.2 · Paginación, ordenación y los cuatro filtros
+### 10.2 · Paginación, ordenación y los cuatro filtros
 
 ```bash
 # ── Sueltos ───────────────────────────────────────────────────────────────
@@ -2433,7 +2862,7 @@ curl -s "localhost:8080/api/v1/discos?size=20" > /dev/null
 # si salen 21, solo trae una de las dos relaciones.
 ```
 
-### 9.3 · Lo que tiene que fallar
+### 10.3 · Lo que tiene que fallar
 
 ```bash
 # ── 404 ───────────────────────────────────────────────────────────────────
@@ -2495,7 +2924,7 @@ curl -i -X DELETE localhost:8080/api/v1/sellos/2
 
 ---
 
-## Paso 10 · PostgreSQL y el `.jar`
+## Paso 11 · PostgreSQL y el `.jar`
 
 ```bash
 docker compose up -d
@@ -2544,6 +2973,1407 @@ java -jar target/discos-api-0.0.1-SNAPSHOT.jar
 
 ---
 
+# Proyecto C · Instituto
+
+**Tres tablas en cadena**: un curso tiene alumnos, y cada alumno tiene notas.
+
+```
+curso ──1:N──> alumno ──1:N──> nota
+```
+
+Es la forma más común en una aplicación real: una entidad que cuelga de otra, que a su vez cuelga de una tercera.
+
+```
+GET    /api/v1/alumnos?page=0&size=20&sort=apellidos,asc&curso=2DAW&apellidos=gar&notaMin=5
+GET    /api/v1/alumnos/{id}
+POST   /api/v1/alumnos
+PUT    /api/v1/alumnos/{id}
+PATCH  /api/v1/alumnos/{id}
+DELETE /api/v1/alumnos/{id}          ← baja lógica
+
+POST   /api/v1/alumnos/{id}/notas    ← añade una nota al alumno
+GET    /api/v1/alumnos/{id}/notas
+
+GET    /api/v1/cursos?page=0&size=20&sort=codigo,asc
+GET    /api/v1/cursos/{id}
+POST   /api/v1/cursos
+DELETE /api/v1/cursos/{id}
+GET    /api/v1/cursos/estadisticas   ← nota media y recuento POR CURSO
+```
+
+| Paso | Qué se hace | Lo nuevo |
+|:-:|---|---|
+| **1** | El modelo de datos: tres tablas en cadena | **La cadena** |
+| **2** | Las entidades | Un `@ManyToOne` **en cada eslabón** |
+| **3** | Los datos de prueba | |
+| **4** | Los repositorios | **Un `@Query` de agregado** y un `@Modifying` de contador |
+| **5** | DTOs y mapeadores | Un DTO que **no viene de una entidad** |
+| **6** | Excepciones y manejador | |
+| **7** | El servicio: CRUD, reglas y **el contador de matriculados** | ✅ |
+| **8** | Los controladores | |
+| **9** | **Filtros, uno de ellos sobre el curso** | ✅ |
+| **10** | Probarlo todo | |
+| **11** | PostgreSQL y el `.jar` | |
+
+---
+
+## Paso 1 · El modelo de datos
+
+```mermaid
+erDiagram
+    CURSOS  ||--o{ ALUMNOS : "matricula a"
+    ALUMNOS ||--o{ NOTAS   : "tiene"
+
+    CURSOS {
+        bigint id PK
+        varchar_10 codigo "UNIQUE"
+        varchar_120 nombre
+        int plazas
+        int matriculados "contador"
+    }
+
+    ALUMNOS {
+        bigint id PK
+        varchar_12 expediente "UNIQUE"
+        varchar_80 nombre
+        varchar_120 apellidos
+        bigint curso_id FK
+        boolean activo
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    NOTAS {
+        bigint id PK
+        varchar_60 asignatura
+        double valor "de 0 a 10"
+        date fecha
+        bigint alumno_id FK
+    }
+```
+
+!!! success "La cadena, explicada"
+    | | Mira hacia | Por qué |
+    |---|---|---|
+    | `Alumno` | **`@ManyToOne` a `Curso`** | La clave ajena está en `alumnos` |
+    | `Nota` | **`@ManyToOne` a `Alumno`** | La clave ajena está en `notas` |
+
+    **Para llegar del curso a las notas hay dos saltos.** Eso significa que, si un listado de alumnos quisiera mostrar las notas, serías tú quien decide cuándo traerlas: es el caso donde más fácil es provocar un N+1 sin darse cuenta.
+
+    Por eso aquí **las notas se piden aparte**, en su propio endpoint, y el listado de alumnos solo trae el curso.
+
+```bash
+curl https://start.spring.io/starter.zip \
+  -d dependencies=web,validation,data-jpa,h2,postgresql,devtools \
+  -d type=maven-project -d javaVersion=25 -d bootVersion=3.5.6 \
+  -d groupId=es.iesx -d artifactId=instituto-api -d packageName=es.iesx.instituto \
+  -o instituto-api.zip && unzip instituto-api.zip -d instituto-api && cd instituto-api
+```
+
+**La configuración es la misma del proyecto A**, cambiando el nombre de la base de datos por `instituto`.
+
+```
+src/main/java/es/iesx/instituto/
+├── InstitutoApiApplication.java
+├── common/GlobalExceptionHandler.java
+├── cursos/    { controllers, dto, exceptions, mappers, models, repositories, services }
+├── alumnos/   { controllers, dto, exceptions, mappers, models, repositories, services }
+└── notas/     { dto, mappers, models, repositories }
+```
+
+!!! info "`notas` no tiene servicio ni controlador propios"
+    Una nota **no existe sin su alumno**: se crea desde `POST /alumnos/{id}/notas` y se consulta desde `GET /alumnos/{id}/notas`.
+
+    Es una decisión de diseño que se ve mucho: la entidad «débil» de una cadena se gestiona **desde su padre**.
+
+---
+
+## Paso 2 · Las entidades
+
+```java title="cursos/models/Curso.java"
+package es.iesx.instituto.cursos.models;
+
+import jakarta.persistence.*;
+
+@Entity
+@Table(name = "cursos")
+public class Curso {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, unique = true, length = 10)
+    private String codigo;
+
+    @Column(nullable = false, length = 120)
+    private String nombre;
+
+    @Column(nullable = false)
+    private Integer plazas;
+
+    /** Contador: lo lleva una @Query, no un setter. */
+    @Column(nullable = false)
+    private Integer matriculados = 0;
+
+    protected Curso() {}
+
+    public Curso(String codigo, String nombre, Integer plazas) {
+        this.codigo = codigo;
+        this.nombre = nombre;
+        this.plazas = plazas;
+    }
+
+    public Long getId()             { return id; }
+    public String getCodigo()       { return codigo; }
+    public String getNombre()       { return nombre; }
+    public Integer getPlazas()      { return plazas; }
+    public Integer getMatriculados(){ return matriculados; }
+
+    public void setNombre(String nombre)   { this.nombre = nombre; }
+    public void setPlazas(Integer plazas)  { this.plazas = plazas; }
+}
+```
+
+```java title="alumnos/models/Alumno.java"
+package es.iesx.instituto.alumnos.models;
+
+import es.iesx.instituto.cursos.models.Curso;
+import jakarta.persistence.*;
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "alumnos", indexes = {
+        @Index(name = "idx_alumno_apellidos", columnList = "apellidos"),
+        @Index(name = "idx_alumno_activo",    columnList = "activo")
+})
+public class Alumno {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, unique = true, length = 12)
+    private String expediente;
+
+    @Column(nullable = false, length = 80)
+    private String nombre;
+
+    @Column(nullable = false, length = 120)
+    private String apellidos;
+
+    /** ESLABON 1 de la cadena. */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "curso_id", nullable = false,
+                foreignKey = @ForeignKey(name = "fk_alumno_curso"))
+    private Curso curso;
+
+    @Column(nullable = false)
+    private boolean activo = true;
+
+    @Column(name = "created_at", updatable = false)
+    private LocalDateTime createdAt = LocalDateTime.now();
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt = LocalDateTime.now();
+
+    protected Alumno() {}
+
+    public Alumno(String expediente, String nombre, String apellidos, Curso curso) {
+        this.expediente = expediente;
+        this.nombre = nombre;
+        this.apellidos = apellidos;
+        this.curso = curso;
+    }
+
+    @PreUpdate
+    void alActualizar() { this.updatedAt = LocalDateTime.now(); }
+
+    public Long getId()                 { return id; }
+    public String getExpediente()       { return expediente; }
+    public String getNombre()           { return nombre; }
+    public String getApellidos()        { return apellidos; }
+    public Curso getCurso()             { return curso; }
+    public boolean isActivo()           { return activo; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
+
+    public void setNombre(String nombre)        { this.nombre = nombre; }
+    public void setApellidos(String apellidos)  { this.apellidos = apellidos; }
+    public void setCurso(Curso curso)           { this.curso = curso; }
+    public void setActivo(boolean activo)       { this.activo = activo; }
+}
+```
+
+```java title="notas/models/Nota.java"
+package es.iesx.instituto.notas.models;
+
+import es.iesx.instituto.alumnos.models.Alumno;
+import jakarta.persistence.*;
+import java.time.LocalDate;
+
+@Entity
+@Table(name = "notas")
+public class Nota {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, length = 60)
+    private String asignatura;
+
+    @Column(nullable = false)
+    private Double valor;
+
+    @Column(nullable = false)
+    private LocalDate fecha;
+
+    /** ESLABON 2 de la cadena. */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "alumno_id", nullable = false,
+                foreignKey = @ForeignKey(name = "fk_nota_alumno"))
+    private Alumno alumno;
+
+    protected Nota() {}
+
+    public Nota(String asignatura, Double valor, LocalDate fecha, Alumno alumno) {
+        this.asignatura = asignatura;
+        this.valor = valor;
+        this.fecha = fecha;
+        this.alumno = alumno;
+    }
+
+    public Long getId()          { return id; }
+    public String getAsignatura(){ return asignatura; }
+    public Double getValor()     { return valor; }
+    public LocalDate getFecha()  { return fecha; }
+    public Alumno getAlumno()    { return alumno; }
+
+    public void setAsignatura(String asignatura) { this.asignatura = asignatura; }
+    public void setValor(Double valor)           { this.valor = valor; }
+}
+```
+
+!!! success "Tres entidades, dos `@ManyToOne`, ningún `@OneToMany`"
+    Igual que en los proyectos A y B: **la relación se declara en el lado que tiene la clave ajena**, y el lado inverso no hace falta porque para contar o listar se pregunta al repositorio del otro.
+
+!!! warning "`Double` para la nota, no `double`"
+    Una nota puede no existir todavía. Con el tipo primitivo `double`, un valor ausente sería `0.0` — y un 0 no es lo mismo que «sin calificar».
+
+---
+
+## Paso 3 · Los datos de prueba
+
+```sql title="src/main/resources/data.sql — H2"
+MERGE INTO cursos (id, codigo, nombre, plazas, matriculados) KEY(id) VALUES
+  (1, '1DAW', 'Primero de DAW', 30, 0),
+  (2, '2DAW', 'Segundo de DAW', 25, 0),
+  (3, '1ASIR','Primero de ASIR', 30, 0);
+
+MERGE INTO alumnos (id, expediente, nombre, apellidos, curso_id,
+                    activo, created_at, updated_at) KEY(id) VALUES
+  (1, 'EXP-0001', 'Lucía', 'García Soto',   2, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (2, 'EXP-0002', 'Marc',  'Puig Ferrer',   2, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (3, 'EXP-0003', 'Aitor', 'Gaztelu Mendi', 1, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (4, 'EXP-0004', 'Sara',  'Nieto Ramos',   3, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+
+MERGE INTO notas (id, asignatura, valor, fecha, alumno_id) KEY(id) VALUES
+  (1, 'DWES', 8.5, '2026-01-20', 1),
+  (2, 'DWEC', 7.0, '2026-01-21', 1),
+  (3, 'DWES', 5.5, '2026-01-20', 2),
+  (4, 'DWES', 9.0, '2026-01-20', 3);
+
+UPDATE cursos SET matriculados =
+  (SELECT count(*) FROM alumnos a WHERE a.curso_id = cursos.id AND a.activo = true);
+
+ALTER TABLE cursos  ALTER COLUMN id RESTART WITH 4;
+ALTER TABLE alumnos ALTER COLUMN id RESTART WITH 5;
+ALTER TABLE notas   ALTER COLUMN id RESTART WITH 5;
+```
+
+```sql title="src/main/resources/data-postgres.sql — PostgreSQL"
+INSERT INTO cursos (id, codigo, nombre, plazas, matriculados) VALUES
+  (1, '1DAW', 'Primero de DAW', 30, 0),
+  (2, '2DAW', 'Segundo de DAW', 25, 0),
+  (3, '1ASIR','Primero de ASIR', 30, 0)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO alumnos (id, expediente, nombre, apellidos, curso_id,
+                     activo, created_at, updated_at) VALUES
+  (1, 'EXP-0001', 'Lucía', 'García Soto',   2, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (2, 'EXP-0002', 'Marc',  'Puig Ferrer',   2, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (3, 'EXP-0003', 'Aitor', 'Gaztelu Mendi', 1, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (4, 'EXP-0004', 'Sara',  'Nieto Ramos',   3, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO notas (id, asignatura, valor, fecha, alumno_id) VALUES
+  (1, 'DWES', 8.5, '2026-01-20', 1),
+  (2, 'DWEC', 7.0, '2026-01-21', 1),
+  (3, 'DWES', 5.5, '2026-01-20', 2),
+  (4, 'DWES', 9.0, '2026-01-20', 3)
+ON CONFLICT (id) DO NOTHING;
+
+UPDATE cursos c SET matriculados =
+  (SELECT count(*) FROM alumnos a WHERE a.curso_id = c.id AND a.activo = true);
+
+SELECT setval('cursos_id_seq',  (SELECT COALESCE(MAX(id),0)+1 FROM cursos),  false);
+SELECT setval('alumnos_id_seq', (SELECT COALESCE(MAX(id),0)+1 FROM alumnos), false);
+SELECT setval('notas_id_seq',   (SELECT COALESCE(MAX(id),0)+1 FROM notas),   false);
+```
+
+!!! info "El `UPDATE cursos SET matriculados = (SELECT count…)` del final"
+    Deja el contador cuadrado con los alumnos que acabas de insertar. **Sin él arrancarías con los tres cursos a 0** y la regla de las plazas dejaría matricular de más.
+
+---
+
+## Paso 4 · Los repositorios
+
+```java title="cursos/repositories/CursosRepository.java"
+public interface CursosRepository extends JpaRepository<Curso, Long> {
+
+    Optional<Curso> findByCodigoIgnoreCase(String codigo);
+
+    boolean existsByCodigoIgnoreCase(String codigo);
+
+    /** Suma o resta uno al contador, sin leer la entidad. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Curso c SET c.matriculados = c.matriculados + :incremento WHERE c.id = :id")
+    int cambiarMatriculados(@Param("id") Long id, @Param("incremento") int incremento);
+}
+```
+
+```java title="alumnos/repositories/AlumnosRepository.java"
+// imports: los mismos del FunkosRepository del proyecto A, Specification incluido
+public interface AlumnosRepository
+        extends JpaRepository<Alumno, Long>,
+                JpaSpecificationExecutor<Alumno> {
+
+    Optional<Alumno> findByIdAndActivoTrue(Long id);
+
+    boolean existsByExpedienteIgnoreCase(String expediente);
+
+    long countByCursoIdAndActivoTrue(Long cursoId);
+
+    /** Listado paginado trayendo el curso en la MISMA consulta. */
+    @EntityGraph(attributePaths = {"curso"})
+    Page<Alumno> findByActivoTrue(Pageable pageable);
+
+    /** El buscador del paso 9: se redeclara SOLO para ponerle el @EntityGraph. */
+    @Override
+    @EntityGraph(attributePaths = {"curso"})
+    Page<Alumno> findAll(Specification<Alumno> spec, Pageable pageable);
+}
+```
+
+```java title="notas/repositories/NotasRepository.java"
+public interface NotasRepository extends JpaRepository<Nota, Long> {
+
+    List<Nota> findByAlumnoIdOrderByFechaDesc(Long alumnoId);
+
+    long countByAlumnoId(Long alumnoId);
+
+    /** Nota media de UN alumno. Devuelve null si no tiene notas. */
+    @Query("SELECT avg(n.valor) FROM Nota n WHERE n.alumno.id = :alumnoId")
+    Double mediaDe(@Param("alumnoId") Long alumnoId);
+
+    /**
+     * Las medias de VARIOS alumnos de una vez: para el listado paginado.
+     * Cada fila es [ id del alumno, su media ].
+     */
+    @Query("""
+           SELECT n.alumno.id, avg(n.valor)
+             FROM Nota n
+            WHERE n.alumno.id IN :ids
+            GROUP BY n.alumno.id
+           """)
+    List<Object[]> mediasDe(@Param("ids") List<Long> ids);
+
+    /**
+     * ESTADISTICAS POR CURSO: lo calcula la base de datos, no Java.
+     * Devuelve, por cada curso: codigo, nº de notas y nota media.
+     */
+    @Query("""
+           SELECT n.alumno.curso.codigo, count(n), avg(n.valor)
+             FROM Nota n
+            WHERE n.alumno.activo = true
+            GROUP BY n.alumno.curso.codigo
+            ORDER BY n.alumno.curso.codigo
+           """)
+    List<Object[]> estadisticasPorCurso();
+}
+```
+
+!!! success "El `@Query` de estadísticas es lo más interesante del proyecto"
+    ```java
+    SELECT n.alumno.curso.codigo, count(n), avg(n.valor)
+    ```
+
+    **`n.alumno.curso.codigo` recorre la cadena entera** —nota → alumno → curso— y Hibernate escribe los dos `JOIN` solo:
+
+    ```sql
+    select c.codigo, count(n.id), avg(n.valor)
+      from notas n
+      join alumnos a on a.id = n.alumno_id
+      join cursos  c on c.id = a.curso_id
+     where a.activo = true
+     group by c.codigo
+    ```
+
+    Hacer esto en Java sería traerse las tres tablas enteras a memoria.
+
+!!! danger "Lo que NO hay que hacer con las estadísticas"
+    ```java
+    var notas = notasRepository.findAll();                  // ❌ la tabla entera
+    var media = notas.stream()
+            .collect(groupingBy(n -> n.getAlumno().getCurso().getCodigo(),
+                     averagingDouble(Nota::getValor)));     // ❌ y dos N+1 de propina
+    ```
+
+    Con 5.000 notas eso son **más de 10.000 consultas** y toda la tabla en memoria, para devolver tres números.
+
+---
+
+## Paso 5 · DTOs y mapeadores
+
+```java title="alumnos/dto/"
+public record AlumnoResponse(
+        Long id, String expediente, String nombre, String apellidos,
+        String cursoCodigo, String cursoNombre,
+        Double notaMedia, boolean activo) {}
+
+public record AlumnoCreateRequest(
+        @NotBlank @Size(min = 4, max = 12) String expediente,
+        @NotBlank @Size(max = 80)  String nombre,
+        @NotBlank @Size(max = 120) String apellidos,
+        @NotBlank(message = "El curso es obligatorio") String curso) {}
+
+public record AlumnoUpdateRequest(
+        @Size(max = 80)  String nombre,
+        @Size(max = 120) String apellidos,
+        String curso) {}
+```
+
+```java title="notas/dto/"
+public record NotaResponse(Long id, String asignatura, Double valor, LocalDate fecha) {}
+
+public record NotaCreateRequest(
+        @NotBlank @Size(max = 60) String asignatura,
+        @NotNull @DecimalMin("0.0") @DecimalMax("10.0") Double valor,
+        @NotNull @PastOrPresent LocalDate fecha) {}
+```
+
+```java title="cursos/dto/"
+public record CursoResponse(
+        Long id, String codigo, String nombre,
+        Integer plazas, Integer matriculados, Integer libres) {}
+
+public record CursoCreateRequest(
+        @NotBlank @Size(max = 10) String codigo,
+        @NotBlank @Size(max = 120) String nombre,
+        @NotNull @Positive Integer plazas) {}
+
+/** NO viene de una entidad: lo monta el servicio desde el @Query de agregado. */
+public record EstadisticaResponse(String curso, long notas, Double media) {}
+```
+
+```java title="alumnos/mappers/AlumnoMapper.java"
+@Component
+public class AlumnoMapper {
+
+    /** La nota media llega calculada: la pide el servicio al repositorio de notas. */
+    public AlumnoResponse toResponse(Alumno a, Double notaMedia) {
+        return new AlumnoResponse(
+                a.getId(), a.getExpediente(), a.getNombre(), a.getApellidos(),
+                a.getCurso().getCodigo(), a.getCurso().getNombre(),
+                notaMedia, a.isActivo());
+    }
+
+    public Alumno toModel(AlumnoCreateRequest r, Curso curso) {
+        return new Alumno(r.expediente().trim().toUpperCase(),
+                          r.nombre().trim(), r.apellidos().trim(), curso);
+    }
+
+    public void reemplazar(Alumno alumno, AlumnoCreateRequest r, Curso curso) {
+        alumno.setNombre(r.nombre().trim());
+        alumno.setApellidos(r.apellidos().trim());
+        alumno.setCurso(curso);
+    }
+
+    public void parchear(Alumno alumno, AlumnoUpdateRequest r, Curso curso) {
+        if (r.nombre()    != null) alumno.setNombre(r.nombre().trim());
+        if (r.apellidos() != null) alumno.setApellidos(r.apellidos().trim());
+        if (curso         != null) alumno.setCurso(curso);
+    }
+}
+```
+
+```java title="notas/mappers/NotaMapper.java y cursos/mappers/CursoMapper.java"
+@Component
+public class NotaMapper {
+
+    public NotaResponse toResponse(Nota n) {
+        return new NotaResponse(n.getId(), n.getAsignatura(), n.getValor(), n.getFecha());
+    }
+
+    public List<NotaResponse> toResponse(List<Nota> notas) {
+        return notas.stream().map(this::toResponse).toList();
+    }
+
+    public Nota toModel(NotaCreateRequest r, Alumno alumno) {
+        return new Nota(r.asignatura().trim().toUpperCase(), r.valor(), r.fecha(), alumno);
+    }
+}
+
+@Component
+public class CursoMapper {
+
+    public CursoResponse toResponse(Curso c) {
+        return new CursoResponse(c.getId(), c.getCodigo(), c.getNombre(),
+                c.getPlazas(), c.getMatriculados(),
+                c.getPlazas() - c.getMatriculados());      // plazas libres, calculado
+    }
+
+    public Curso toModel(CursoCreateRequest r) {
+        return new Curso(r.codigo().trim().toUpperCase(), r.nombre().trim(), r.plazas());
+    }
+
+    /** La fila del @Query de agregado -> DTO. */
+    public EstadisticaResponse toEstadistica(Object[] fila) {
+        return new EstadisticaResponse(
+                (String) fila[0],
+                ((Number) fila[1]).longValue(),
+                fila[2] == null ? null : ((Number) fila[2]).doubleValue());
+    }
+}
+```
+
+!!! success "Dos DTOs que no son un reflejo de la entidad"
+    **`CursoResponse` lleva `libres`**, que no existe en la tabla: se calcula al mapear. Un dato derivado no se guarda.
+
+    **`EstadisticaResponse` no viene de ninguna entidad**: lo monta el mapeador a partir del `Object[]` que devuelve el `@Query`. Es la forma normal de devolver un agregado.
+
+---
+
+## Paso 6 · Excepciones y manejador
+
+```java title="alumnos/exceptions/"
+@ResponseStatus(HttpStatus.NOT_FOUND)
+public class AlumnoNotFoundException extends RuntimeException {
+    public AlumnoNotFoundException(Long id) {
+        super("No se ha encontrado el alumno con id: " + id);
+    }
+}
+
+@ResponseStatus(HttpStatus.CONFLICT)
+public class AlumnoConflictException extends RuntimeException {
+    public AlumnoConflictException(String mensaje) { super(mensaje); }
+}
+
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+public class AlumnoBadRequestException extends RuntimeException {
+    public AlumnoBadRequestException(String mensaje) { super(mensaje); }
+}
+
+```
+
+```java title="cursos/exceptions/"
+@ResponseStatus(HttpStatus.NOT_FOUND)
+public class CursoNotFoundException extends RuntimeException {
+    public CursoNotFoundException(Long id) {
+        super("No se ha encontrado el curso con id: " + id);
+    }
+}
+
+@ResponseStatus(HttpStatus.CONFLICT)
+public class CursoConflictException extends RuntimeException {
+    public CursoConflictException(String mensaje) { super(mensaje); }
+}
+```
+
+**El `GlobalExceptionHandler` es el mismo de los proyectos A y B**, sin cambiar nada.
+
+---
+
+## Paso 7 · El servicio
+
+```java title="alumnos/services/AlumnosService.java"
+public interface AlumnosService {
+    Page<AlumnoResponse> buscar(Optional<String> curso,
+                                Optional<String> apellidos,
+                                Optional<Double> notaMin,
+                                Pageable pageable);
+    AlumnoResponse findById(Long id);
+    AlumnoResponse save(AlumnoCreateRequest request);
+    AlumnoResponse replace(Long id, AlumnoCreateRequest request);
+    AlumnoResponse update(Long id, AlumnoUpdateRequest request);
+    void deleteById(Long id);
+
+    List<NotaResponse> notasDe(Long alumnoId);
+    NotaResponse anadirNota(Long alumnoId, NotaCreateRequest request);
+}
+```
+
+```java title="alumnos/services/AlumnosServiceImpl.java"
+@Service
+public class AlumnosServiceImpl implements AlumnosService {
+
+    private static final Logger log = LoggerFactory.getLogger(AlumnosServiceImpl.class);
+
+    private final AlumnosRepository repositorio;
+    private final CursosRepository cursosRepository;
+    private final NotasRepository notasRepository;
+    private final AlumnoMapper mapper;
+    private final NotaMapper notaMapper;
+
+    public AlumnosServiceImpl(AlumnosRepository repositorio,
+                              CursosRepository cursosRepository,
+                              NotasRepository notasRepository,
+                              AlumnoMapper mapper,
+                              NotaMapper notaMapper) {
+        this.repositorio = repositorio;
+        this.cursosRepository = cursosRepository;
+        this.notasRepository = notasRepository;
+        this.mapper = mapper;
+        this.notaMapper = notaMapper;
+    }
+
+    // ─────────────────────────── LECTURAS ───────────────────────────
+
+    @Override
+    @Transactional(readOnly = true)
+    public AlumnoResponse findById(Long id) {
+        var alumno = buscarAlumno(id);
+        return mapper.toResponse(alumno, notasRepository.mediaDe(id));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<NotaResponse> notasDe(Long alumnoId) {
+        buscarAlumno(alumnoId);                   // 404 si no existe
+        return notaMapper.toResponse(
+                notasRepository.findByAlumnoIdOrderByFechaDesc(alumnoId));
+    }
+
+    // ─────────────────────────── ESCRITURAS ─────────────────────────
+
+    /** POST · R2, R3 y R4 */
+    @Override
+    @Transactional
+    public AlumnoResponse save(AlumnoCreateRequest request) {
+
+        // R2 · el expediente no se repite
+        if (repositorio.existsByExpedienteIgnoreCase(request.expediente())) {
+            throw new AlumnoConflictException(
+                    "Ya existe el expediente " + request.expediente());
+        }
+
+        // R3 · el curso tiene que existir
+        var curso = buscarCurso(request.curso());
+
+        // R4 · y tiene que quedar sitio
+        if (curso.getMatriculados() >= curso.getPlazas()) {
+            throw new AlumnoConflictException(
+                    "El curso %s está completo: %d de %d plazas"
+                            .formatted(curso.getCodigo(), curso.getMatriculados(),
+                                       curso.getPlazas()));
+        }
+
+        var guardado = repositorio.save(mapper.toModel(request, curso));
+
+        // el contador sube: las dos cosas, o ninguna
+        cursosRepository.cambiarMatriculados(curso.getId(), +1);
+
+        log.info("Alumno matriculado: {} en {}", guardado.getExpediente(), curso.getCodigo());
+        return mapper.toResponse(guardado, null);     // recien matriculado: sin notas
+    }
+
+    /** PUT · el expediente NO se cambia: el mapeador lo ignora */
+    @Override
+    @Transactional
+    public AlumnoResponse replace(Long id, AlumnoCreateRequest request) {
+
+        var alumno = buscarAlumno(id);
+        var cursoAnterior = alumno.getCurso();
+        var cursoNuevo = buscarCurso(request.curso());
+
+        comprobarPlazaSiCambia(cursoAnterior, cursoNuevo);    // R4 · antes de tocar nada
+
+        mapper.reemplazar(alumno, request, cursoNuevo);       // 1 · primero, los cambios
+        moverContadorSiCambia(cursoAnterior, cursoNuevo);     // 2 · el @Modifying, AL FINAL
+
+        return mapper.toResponse(alumno, notasRepository.mediaDe(id));
+    }
+
+    /** PATCH · el curso puede venir o no */
+    @Override
+    @Transactional
+    public AlumnoResponse update(Long id, AlumnoUpdateRequest request) {
+
+        var alumno = buscarAlumno(id);
+        var cursoAnterior = alumno.getCurso();
+        Curso cursoNuevo = request.curso() == null ? null : buscarCurso(request.curso());
+
+        if (cursoNuevo != null) comprobarPlazaSiCambia(cursoAnterior, cursoNuevo);
+
+        mapper.parchear(alumno, request, cursoNuevo);         // 1 · primero, los cambios
+        if (cursoNuevo != null) moverContadorSiCambia(cursoAnterior, cursoNuevo);   // 2 · al final
+
+        return mapper.toResponse(alumno, notasRepository.mediaDe(id));
+    }
+
+    /** DELETE · baja logica, y el contador baja */
+    @Override
+    @Transactional
+    public void deleteById(Long id) {
+        var alumno = buscarAlumno(id);
+
+        alumno.setActivo(false);                                    // dirty checking
+        cursosRepository.cambiarMatriculados(alumno.getCurso().getId(), -1);
+
+        log.info("Alumno dado de baja: {}", id);
+    }
+
+    /** POST /alumnos/{id}/notas · R5 */
+    @Override
+    @Transactional
+    public NotaResponse anadirNota(Long alumnoId, NotaCreateRequest request) {
+
+        var alumno = buscarAlumno(alumnoId);
+
+        var guardada = notasRepository.save(notaMapper.toModel(request, alumno));
+
+        return notaMapper.toResponse(guardada);
+    }
+
+    // ─────────────────────────── AUXILIARES ─────────────────────────
+
+    private Alumno buscarAlumno(Long id) {
+        return repositorio.findByIdAndActivoTrue(id)
+                .orElseThrow(() -> new AlumnoNotFoundException(id));
+    }
+
+    private Curso buscarCurso(String codigo) {
+        return cursosRepository.findByCodigoIgnoreCase(codigo)
+                .orElseThrow(() -> new AlumnoBadRequestException(
+                        "El curso '" + codigo + "' no existe"));
+    }
+
+    /** R4 · si cambia de curso, el nuevo tiene que tener sitio. */
+    private void comprobarPlazaSiCambia(Curso anterior, Curso nuevo) {
+        if (anterior.getId().equals(nuevo.getId())) return;
+
+        if (nuevo.getMatriculados() >= nuevo.getPlazas()) {
+            throw new AlumnoConflictException(
+                    "El curso %s está completo".formatted(nuevo.getCodigo()));
+        }
+    }
+
+    /** Si cambia de curso, el contador de los DOS cursos se mueve. */
+    private void moverContadorSiCambia(Curso anterior, Curso nuevo) {
+        if (anterior.getId().equals(nuevo.getId())) return;
+
+        cursosRepository.cambiarMatriculados(anterior.getId(), -1);
+        cursosRepository.cambiarMatriculados(nuevo.getId(), +1);
+    }
+}
+```
+
+```java title="cursos/services/CursosService.java"
+package es.iesx.instituto.cursos.services;
+
+import es.iesx.instituto.cursos.dto.*;
+import org.springframework.data.domain.*;
+
+import java.util.List;
+
+public interface CursosService {
+    Page<CursoResponse> findAll(Pageable pageable);
+    CursoResponse findById(Long id);
+    CursoResponse save(CursoCreateRequest request);
+    void deleteById(Long id);
+
+    /** Nota media y recuento de notas POR CURSO. */
+    List<EstadisticaResponse> estadisticas();
+}
+```
+
+```java title="cursos/services/CursosServiceImpl.java"
+package es.iesx.instituto.cursos.services;
+
+import es.iesx.instituto.alumnos.repositories.AlumnosRepository;
+import es.iesx.instituto.cursos.dto.*;
+import es.iesx.instituto.cursos.exceptions.*;
+import es.iesx.instituto.cursos.mappers.CursoMapper;
+import es.iesx.instituto.cursos.repositories.CursosRepository;
+import es.iesx.instituto.notas.repositories.NotasRepository;
+import org.springframework.data.domain.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+public class CursosServiceImpl implements CursosService {
+
+    private final CursosRepository repositorio;
+    private final AlumnosRepository alumnosRepository;
+    private final NotasRepository notasRepository;
+    private final CursoMapper mapper;
+
+    public CursosServiceImpl(CursosRepository repositorio,
+                             AlumnosRepository alumnosRepository,
+                             NotasRepository notasRepository,
+                             CursoMapper mapper) {
+        this.repositorio = repositorio;
+        this.alumnosRepository = alumnosRepository;
+        this.notasRepository = notasRepository;
+        this.mapper = mapper;
+    }
+
+    // ─────────────────────────── LECTURAS ───────────────────────────
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<CursoResponse> findAll(Pageable pageable) {
+        return repositorio.findAll(pageable).map(mapper::toResponse);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CursoResponse findById(Long id) {
+        return mapper.toResponse(repositorio.findById(id)
+                .orElseThrow(() -> new CursoNotFoundException(id)));
+    }
+
+    /** Lo calcula la base de datos: aqui solo se convierte cada fila en un DTO. */
+    @Override
+    @Transactional(readOnly = true)
+    public List<EstadisticaResponse> estadisticas() {
+        return notasRepository.estadisticasPorCurso().stream()
+                .map(mapper::toEstadistica)
+                .toList();
+    }
+
+    // ─────────────────────────── ESCRITURAS ─────────────────────────
+
+    /** R2 · el codigo del curso no se repite */
+    @Override
+    @Transactional
+    public CursoResponse save(CursoCreateRequest request) {
+        if (repositorio.existsByCodigoIgnoreCase(request.codigo())) {
+            throw new CursoConflictException("Ya existe el curso " + request.codigo());
+        }
+        return mapper.toResponse(repositorio.save(mapper.toModel(request)));
+    }
+
+    /** R6 · un curso con alumnos activos NO se borra */
+    @Override
+    @Transactional
+    public void deleteById(Long id) {
+        var curso = repositorio.findById(id)
+                .orElseThrow(() -> new CursoNotFoundException(id));
+
+        long alumnos = alumnosRepository.countByCursoIdAndActivoTrue(id);
+        if (alumnos > 0) {
+            throw new CursoConflictException(
+                    "No se puede borrar %s: tiene %d alumnos matriculados"
+                            .formatted(curso.getCodigo(), alumnos));
+        }
+
+        repositorio.deleteById(id);
+    }
+}
+```
+
+!!! success "Las seis reglas del proyecto C"
+    | | Regla | Código |
+    |:-:|---|:-:|
+    | **R1** | `expediente` de 4 a 12 caracteres · `nombre` y `apellidos` no vacíos · `plazas` > 0 · la nota entre 0 y 10 y la fecha no futura | **400** |
+    | **R2** | El `expediente` y el `codigo` del curso no se repiten | **409** |
+    | **R3** | El curso que manda el cliente tiene que existir | **400** |
+    | **R4** | **No se puede matricular en un curso completo** | **409** |
+    | **R5** | Una nota siempre pertenece a un alumno **activo** | **404** si no existe |
+    | **R6** | Un curso con alumnos activos no se borra · la baja del alumno es **lógica** | **409** |
+
+!!! danger "Por qué el contador se toca SIEMPRE al final"
+    `cambiarMatriculados` es un `@Modifying(clearAutomatically = true, flushAutomatically = true)`, y esas dos opciones hacen esto, por este orden:
+
+    | | Qué hace | Consecuencia |
+    |:-:|---|---|
+    | 1 | **`flush`**: manda a la base de datos los cambios pendientes | Lo que ya habías cambiado con `setters` **se guarda** |
+    | 2 | Ejecuta el `UPDATE` del contador | |
+    | 3 | **`clear`**: vacía el contexto de persistencia | Las entidades que tenías cargadas **dejan de estar gestionadas** |
+
+    Así que si llamas al `@Modifying` **antes** de los `setters`, el alumno ya está desconectado cuando le cambias el nombre o el curso, y **esos cambios no se guardan**. La API responde 200 con los datos nuevos, y en la tabla siguen los viejos.
+
+    **La regla: primero los cambios con el mapeador, y el `@Modifying` en la última línea antes del `return`.** Por eso hay dos métodos auxiliares: uno que comprueba la plaza *antes* de tocar nada, y otro que mueve el contador *después*.
+
+!!! danger "El contador: tres sitios y un `@Modifying`"
+    `matriculados` cambia en **tres** operaciones, y por eso lleva una consulta propia en vez de un `setter`:
+
+    | Operación | Qué hace |
+    |---|---|
+    | Matricular | `cambiarMatriculados(curso, +1)` |
+    | Dar de baja | `cambiarMatriculados(curso, -1)` |
+    | **Cambiar de curso** | `-1` en el viejo y `+1` en el nuevo |
+
+    El tercero es el que se olvida, y deja los dos contadores mal **sin ningún error**. Se comprueba moviendo a un alumno de curso y mirando los dos números.
+
+    Y las dos escrituras del cambio de curso van dentro del mismo método `@Transactional`: **o las dos, o ninguna**.
+
+---
+
+## Paso 8 · Los controladores
+
+```java title="alumnos/controllers/AlumnosRestController.java"
+@RestController
+@RequestMapping("${api.path:/api}/${api.version:v1}/alumnos")
+public class AlumnosRestController {
+
+    private final AlumnosService servicio;
+
+    public AlumnosRestController(AlumnosService servicio) {
+        this.servicio = servicio;
+    }
+
+    @GetMapping
+    public ResponseEntity<Page<AlumnoResponse>> buscar(
+            @RequestParam Optional<String> curso,
+            @RequestParam Optional<String> apellidos,
+            @RequestParam Optional<Double> notaMin,
+            @PageableDefault(size = 20, sort = "apellidos") Pageable pageable) {
+
+        return ResponseEntity.ok(
+                servicio.buscar(curso, apellidos, notaMin, sanear(pageable)));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<AlumnoResponse> findById(@PathVariable Long id) {
+        return ResponseEntity.ok(servicio.findById(id));
+    }
+
+    @PostMapping
+    public ResponseEntity<AlumnoResponse> save(@Valid @RequestBody AlumnoCreateRequest dto) {
+        var creado = servicio.save(dto);
+        return ResponseEntity
+                .created(URI.create("/api/v1/alumnos/" + creado.id()))
+                .body(creado);
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<AlumnoResponse> replace(
+            @PathVariable Long id, @Valid @RequestBody AlumnoCreateRequest dto) {
+        return ResponseEntity.ok(servicio.replace(id, dto));
+    }
+
+    @PatchMapping("/{id}")
+    public ResponseEntity<AlumnoResponse> update(
+            @PathVariable Long id, @Valid @RequestBody AlumnoUpdateRequest dto) {
+        return ResponseEntity.ok(servicio.update(id, dto));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteById(@PathVariable Long id) {
+        servicio.deleteById(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    // ───────── las notas, colgando del alumno ─────────
+
+    @GetMapping("/{id}/notas")
+    public ResponseEntity<List<NotaResponse>> notas(@PathVariable Long id) {
+        return ResponseEntity.ok(servicio.notasDe(id));
+    }
+
+    @PostMapping("/{id}/notas")
+    public ResponseEntity<NotaResponse> anadirNota(
+            @PathVariable Long id, @Valid @RequestBody NotaCreateRequest dto) {
+
+        var creada = servicio.anadirNota(id, dto);
+        return ResponseEntity
+                .created(URI.create("/api/v1/alumnos/" + id + "/notas/" + creada.id()))
+                .body(creada);
+    }
+
+    private Pageable sanear(Pageable p) {
+        var permitidos = Set.of("id", "expediente", "nombre", "apellidos", "createdAt");
+        var orden = p.getSort().stream()
+                .filter(o -> permitidos.contains(o.getProperty()))
+                .toList();
+        return PageRequest.of(p.getPageNumber(), Math.min(p.getPageSize(), 100),
+                              orden.isEmpty() ? Sort.by("apellidos") : Sort.by(orden).and(Sort.by("id")));
+    }
+}
+```
+
+```java title="cursos/controllers/CursosRestController.java"
+@RestController
+@RequestMapping("${api.path:/api}/${api.version:v1}/cursos")
+public class CursosRestController {
+
+    private final CursosService servicio;
+
+    public CursosRestController(CursosService servicio) {
+        this.servicio = servicio;
+    }
+
+    @GetMapping
+    public ResponseEntity<Page<CursoResponse>> findAll(
+            @PageableDefault(size = 20, sort = "codigo") Pageable pageable) {
+        return ResponseEntity.ok(servicio.findAll(sanear(pageable)));
+    }
+
+    /** OJO: va ANTES que /{id}, o Spring intenta convertir "estadisticas" en Long. */
+    @GetMapping("/estadisticas")
+    public ResponseEntity<List<EstadisticaResponse>> estadisticas() {
+        return ResponseEntity.ok(servicio.estadisticas());
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<CursoResponse> findById(@PathVariable Long id) {
+        return ResponseEntity.ok(servicio.findById(id));
+    }
+
+    @PostMapping
+    public ResponseEntity<CursoResponse> save(@Valid @RequestBody CursoCreateRequest dto) {
+        var creado = servicio.save(dto);
+        return ResponseEntity
+                .created(URI.create("/api/v1/cursos/" + creado.id()))
+                .body(creado);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteById(@PathVariable Long id) {
+        servicio.deleteById(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    private Pageable sanear(Pageable p) {
+        var permitidos = Set.of("id", "codigo", "nombre", "plazas", "matriculados");
+        var orden = p.getSort().stream()
+                .filter(o -> permitidos.contains(o.getProperty()))
+                .toList();
+        return PageRequest.of(p.getPageNumber(), Math.min(p.getPageSize(), 100),
+                              orden.isEmpty() ? Sort.by("codigo") : Sort.by(orden).and(Sort.by("id")));
+    }
+}
+```
+
+!!! danger "`/estadisticas` tiene que ir ANTES que `/{id}`"
+    Si lo pones después, Spring intenta casar `/cursos/estadisticas` con `/{id}`, convertir `"estadisticas"` en `Long` y devuelve un **400**.
+
+    Es un fallo que no se ve leyendo el código: solo aparece al llamar al endpoint.
+
+---
+
+## Paso 9 · Los filtros
+
+Tres filtros sobre el listado de alumnos, **los tres en la base de datos**:
+
+| Filtro | Qué hace | Cómo |
+|---|---|---|
+| `?curso=2DAW` | Los del curso con ese código | Navega la relación: `root.get("curso").get("codigo")` |
+| `?apellidos=gar` | Los apellidos **contienen** el texto | `like`, como en los proyectos A y B |
+| `?notaMin=5` | La **media de sus notas** es al menos esa | **Una subconsulta**: lo nuevo de este proyecto |
+
+```java title="alumnos/services/AlumnosServiceImpl.java · imports que añade este paso"
+import es.iesx.instituto.notas.models.Nota;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
+import org.springframework.data.jpa.domain.Specification;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+```
+
+```java title="alumnos/services/AlumnosServiceImpl.java"
+@Override
+@Transactional(readOnly = true)
+public Page<AlumnoResponse> buscar(Optional<String> curso,
+                                   Optional<String> apellidos,
+                                   Optional<Double> notaMin,
+                                   Pageable pageable) {
+
+    // 1 · base: los activos. SIEMPRE se aplica
+    Specification<Alumno> spec = (root, query, cb) -> cb.isTrue(root.get("activo"));
+
+    // 2 · por el CODIGO del curso: navega la relacion
+    if (curso.isPresent()) {
+        spec = spec.and((root, query, cb) ->
+                cb.equal(cb.upper(root.get("curso").get("codigo")),
+                         curso.get().toUpperCase()));
+    }
+
+    // 3 · por apellidos: contiene
+    if (apellidos.isPresent()) {
+        spec = spec.and((root, query, cb) ->
+                cb.like(cb.lower(root.get("apellidos")),
+                        "%" + apellidos.get().toLowerCase() + "%"));
+    }
+
+    // 4 · por nota media: una SUBCONSULTA dentro del WHERE
+    if (notaMin.isPresent()) {
+        spec = spec.and((root, query, cb) -> {
+            Subquery<Double> media = query.subquery(Double.class);
+            Root<Nota> nota = media.from(Nota.class);
+            media.select(cb.avg(nota.<Double>get("valor")))
+                 .where(cb.equal(nota.get("alumno"), root));    // las notas de ESTE alumno
+            return cb.greaterThanOrEqualTo(media, notaMin.get());
+        });
+    }
+
+    // 5 · la pagina, con el curso ya traido (@EntityGraph del repositorio)
+    Page<Alumno> pagina = repositorio.findAll(spec, pageable);
+
+    // 6 · las medias de los alumnos de ESTA pagina, en UNA sola consulta
+    Map<Long, Double> medias = new HashMap<>();
+    var ids = pagina.getContent().stream().map(Alumno::getId).toList();
+    if (!ids.isEmpty()) {
+        for (Object[] fila : notasRepository.mediasDe(ids)) {
+            medias.put((Long) fila[0], ((Number) fila[1]).doubleValue());
+        }
+    }
+
+    // 7 · y cada alumno, con su media
+    return pagina.map(a -> mapper.toResponse(a, medias.get(a.getId())));
+}
+```
+
+!!! success "La subconsulta, traducida a SQL"
+    ```java
+    media.select(cb.avg(nota.<Double>get("valor")))
+         .where(cb.equal(nota.get("alumno"), root));
+    return cb.greaterThanOrEqualTo(media, notaMin.get());
+    ```
+
+    ```sql
+    WHERE a.activo = true
+      AND (SELECT avg(n.valor) FROM notas n WHERE n.alumno_id = a.id) >= 5
+    ```
+
+    Por cada alumno, la base de datos calcula la media de **sus** notas y la compara. **El filtro se aplica antes de paginar**, así que `totalElements` es el de los que cumplen.
+
+    Un alumno **sin notas** tiene media `NULL`, y `NULL >= 5` no es verdad: no aparece. Es lo que se espera de «nota mínima».
+
+!!! danger "Lo que NO hay que hacer con la media"
+    ```java
+    var pagina = repositorio.findAll(spec, pageable);
+    return pagina.getContent().stream()
+            .map(a -> mapper.toResponse(a, notasRepository.mediaDe(a.getId())))   // ❌ 1 consulta por alumno
+            .filter(r -> r.notaMedia() != null && r.notaMedia() >= notaMin.get())  // ❌ filtra en Java
+            ...
+    ```
+
+    Tiene **dos fallos que no dan ningún error**:
+
+    | | |
+    |---|---|
+    | El filtro va **después** de paginar | Pides 20 y te llegan 4, y `totalElements` cuenta a todos: **la paginación miente** |
+    | Una consulta de media **por alumno** | Con `?size=20`, 22 consultas en vez de 3 |
+
+    Los pasos 4 y 6 del método de arriba son los que lo arreglan: el filtro **dentro de la consulta**, y las medias **de una vez**.
+
+!!! info "¿Cuántas consultas hace el listado?"
+    | | |
+    |:-:|---|
+    | 1 | La página de alumnos, con su curso (`@EntityGraph`) |
+    | 2 | El `count` del total |
+    | 3 | Las medias de los alumnos de esa página (`mediasDe`) |
+
+    **Tres, pase lo que pase.** Con `?size=20` y el log de Hibernate se comprueba.
+
+---
+
+## Paso 10 · Probarlo todo
+
+### 10.1 · El CRUD y la cadena
+
+```bash
+# ── Listar alumnos con su curso ───────────────────────────────────────────
+curl -s "localhost:8080/api/v1/alumnos?size=3" \
+  | jq '[.content[] | {apellidos, cursoCodigo, notaMedia}]'
+# [ {"apellidos":"García Soto","cursoCodigo":"2DAW","notaMedia":7.75}, … ]
+
+
+# ── Un alumno, con su media calculada ─────────────────────────────────────
+curl -s localhost:8080/api/v1/alumnos/1 | jq
+# { "id":1, "expediente":"EXP-0001", "nombre":"Lucía",
+#   "cursoCodigo":"2DAW", "cursoNombre":"Segundo de DAW", "notaMedia":7.75 }
+
+
+# ── Sus notas, por el endpoint anidado ────────────────────────────────────
+curl -s localhost:8080/api/v1/alumnos/1/notas | jq
+# [ {"asignatura":"DWEC","valor":7.0,"fecha":"2026-01-21"},
+#   {"asignatura":"DWES","valor":8.5,"fecha":"2026-01-20"} ]
+
+
+# ── Añadir una nota ───────────────────────────────────────────────────────
+curl -i -X POST localhost:8080/api/v1/alumnos/1/notas \
+  -H "Content-Type: application/json" \
+  -d '{"asignatura":"DIW","valor":6.0,"fecha":"2026-02-10"}'
+# 201 + Location
+
+curl -s localhost:8080/api/v1/alumnos/1 | jq '.notaMedia'
+# 7.166666666666667                       ← la media se recalcula sola
+
+
+# ── Matricular ────────────────────────────────────────────────────────────
+curl -s localhost:8080/api/v1/cursos | jq '[.content[] | {codigo, matriculados, libres}]'
+# [ {"codigo":"1ASIR","matriculados":1,"libres":29}, … ]
+
+curl -i -X POST localhost:8080/api/v1/alumnos \
+  -H "Content-Type: application/json" \
+  -d '{"expediente":"EXP-0005","nombre":"Iker","apellidos":"Lasa Otaegi","curso":"2DAW"}'
+# 201
+
+curl -s localhost:8080/api/v1/cursos/2 | jq '{codigo, matriculados, libres}'
+# { "codigo":"2DAW", "matriculados":3, "libres":22 }    ← el contador SUBE
+
+
+# ── Cambiar de curso: el contador se mueve en los DOS ─────────────────────
+curl -s -X PATCH localhost:8080/api/v1/alumnos/5 \
+  -H "Content-Type: application/json" -d '{"curso":"1DAW"}' | jq '.cursoCodigo'
+
+curl -s localhost:8080/api/v1/cursos | jq '[.content[] | {codigo, matriculados}]'
+# 1DAW sube a 2 y 2DAW baja a 2
+
+
+# ── Baja lógica ───────────────────────────────────────────────────────────
+curl -i -X DELETE localhost:8080/api/v1/alumnos/5         # 204
+curl -s localhost:8080/api/v1/alumnos | jq '.totalElements'
+# 4                                       ← ya no aparece
+curl -s localhost:8080/api/v1/cursos/1 | jq '.matriculados'
+# el contador vuelve a bajar
+
+
+# ── Las estadísticas: lo calcula la base de datos ─────────────────────────
+curl -s localhost:8080/api/v1/cursos/estadisticas | jq
+# [ {"curso":"1DAW","notas":1,"media":9.0},
+#   {"curso":"2DAW","notas":4,"media":6.75} ]
+```
+
+### 10.2 · Paginación, ordenación y filtros
+
+```bash
+curl -s "localhost:8080/api/v1/alumnos?sort=apellidos,desc&size=2" \
+  | jq '[.content[].apellidos]'
+
+curl -s "localhost:8080/api/v1/alumnos?curso=2DAW" | jq '[.content[].apellidos]'
+curl -s "localhost:8080/api/v1/alumnos?apellidos=ga" | jq '[.content[].apellidos]'
+# ["García Soto","Gaztelu Mendi"]
+
+curl -s "localhost:8080/api/v1/alumnos?curso=2DAW&apellidos=gar" \
+  | jq '{total: .totalElements, alumnos: [.content[].apellidos]}'
+
+curl -s "localhost:8080/api/v1/alumnos?notaMin=7" | jq '[.content[] | {apellidos, notaMedia}]'
+
+# Casos límite
+curl -s "localhost:8080/api/v1/alumnos?page=500" | jq '.content'
+curl -s -o /dev/null -w "%{http_code}\n" "localhost:8080/api/v1/alumnos?sort=inventado"
+curl -s "localhost:8080/api/v1/alumnos?size=99999" | jq '.pageable.pageSize'
+
+# Contar consultas del listado: DOS, la página y el count
+curl -s "localhost:8080/api/v1/alumnos?size=20" > /dev/null
+```
+
+### 10.3 · Lo que tiene que fallar
+
+```bash
+# 404
+curl -i localhost:8080/api/v1/alumnos/9999                      # 404
+curl -i localhost:8080/api/v1/alumnos/9999/notas                # 404
+
+# 400 · validación
+curl -s -X POST localhost:8080/api/v1/alumnos \
+  -H "Content-Type: application/json" \
+  -d '{"expediente":"X","nombre":"","apellidos":"","curso":""}' | jq '.campos'
+
+# 400 · nota fuera de rango o fecha futura
+curl -s -X POST localhost:8080/api/v1/alumnos/1/notas \
+  -H "Content-Type: application/json" \
+  -d '{"asignatura":"DWES","valor":15,"fecha":"2030-01-01"}' | jq '.campos'
+# { "valor":"...", "fecha":"..." }
+
+# 400 · el curso no existe
+curl -i -X POST localhost:8080/api/v1/alumnos \
+  -H "Content-Type: application/json" \
+  -d '{"expediente":"EXP-0099","nombre":"A","apellidos":"B","curso":"3DAW"}'
+# 400 · "El curso '3DAW' no existe"
+
+# 409 · expediente repetido
+curl -i -X POST localhost:8080/api/v1/alumnos \
+  -H "Content-Type: application/json" \
+  -d '{"expediente":"EXP-0001","nombre":"A","apellidos":"B","curso":"1DAW"}'
+# 409
+
+# 409 · curso completo  (crea uno de 1 plaza y mete dos)
+curl -s -X POST localhost:8080/api/v1/cursos -H "Content-Type: application/json" \
+  -d '{"codigo":"TEST","nombre":"Curso de prueba","plazas":1}' > /dev/null
+curl -s -X POST localhost:8080/api/v1/alumnos -H "Content-Type: application/json" \
+  -d '{"expediente":"EXP-1001","nombre":"A","apellidos":"Uno","curso":"TEST"}' > /dev/null
+curl -i -X POST localhost:8080/api/v1/alumnos -H "Content-Type: application/json" \
+  -d '{"expediente":"EXP-1002","nombre":"B","apellidos":"Dos","curso":"TEST"}'
+# 409 · "El curso TEST está completo: 1 de 1 plazas"
+
+# 409 · borrar un curso con alumnos
+curl -i -X DELETE localhost:8080/api/v1/cursos/2
+# 409 · "No se puede borrar 2DAW: tiene N alumnos matriculados"
+```
+
+---
+
+## Paso 11 · PostgreSQL y el `.jar`
+
+```bash
+docker compose up -d
+SPRING_PROFILES_ACTIVE=postgres ./mvnw spring-boot:run
+
+docker compose exec postgres psql -U dwes -d instituto -c '\d alumnos'
+docker compose exec postgres psql -U dwes -d instituto \
+  -c 'SELECT c.codigo, count(n.id), round(avg(n.valor),2)
+        FROM notas n JOIN alumnos a ON a.id = n.alumno_id
+                     JOIN cursos  c ON c.id = a.curso_id
+       GROUP BY c.codigo'
+```
+
+**Esa última consulta es la que genera tu `@Query` de estadísticas.** Compara su salida con la del endpoint: tienen que coincidir.
+
+```bash
+./mvnw clean package
+java -jar target/instituto-api-0.0.1-SNAPSHOT.jar
+```
+
+!!! success "Comprueba el proyecto C"
+    **La cadena**
+
+    - [ ] `Alumno` mira a `Curso` y `Nota` mira a `Alumno`, los dos `@ManyToOne` `LAZY`
+    - [ ] El `AlumnoResponse` lleva el **código y el nombre del curso**, no el id
+    - [ ] Las notas se piden por `/alumnos/{id}/notas`, no tienen controlador propio
+    - [ ] Listar 20 alumnos son **2 consultas** más las de las medias
+
+    **El contador**
+
+    - [ ] Matricular **sube** `matriculados` · dar de baja lo **baja**
+    - [ ] **Cambiar de curso mueve los DOS contadores**
+    - [ ] No se puede matricular en un curso completo
+    - [ ] `libres` sale calculado y **no existe en la tabla**
+
+    **Las estadísticas**
+
+    - [ ] `/cursos/estadisticas` devuelve una fila **por curso**
+    - [ ] Lo calcula el `@Query` con `count` y `avg`, **no un `stream`**
+    - [ ] `/estadisticas` está declarado **antes** que `/{id}`
+
+    **Lo demás**
+
+    - [ ] CRUD completo, con PUT y PATCH, y baja lógica
+    - [ ] Paginación y ordenación saneadas en los dos listados
+    - [ ] Los filtros funcionan sueltos y combinados
+    - [ ] Arranca con **H2 y con PostgreSQL**
+    - [ ] `grep -rn "FetchType.EAGER" src/main/java/` → **vacío**
+
 ## Lo que has construido
 
 ```mermaid
@@ -2559,15 +4389,16 @@ flowchart TB
     G -.->|"400 / 404 / 409"| Cliente
 ```
 
-| | Proyecto A | Proyecto B |
-|---|---|---|
-| Entidades | 2 | **3** |
-| Relaciones | Una 1:N | **Dos 1:N** |
-| Filtros | 3 | **4**, dos navegando relaciones |
-| `@EntityGraph` | Una relación | **Dos** |
-| Endpoints | 10 | **12** |
+| | A · Funkos | B · Discos | C · Instituto |
+|---|---|---|---|
+| Entidades | 2 | 3 | **3 en cadena** |
+| Relaciones | Una 1:N | **Dos 1:N** a la misma entidad | **Dos 1:N encadenadas** |
+| Filtros | 3 | **4**, dos navegando relaciones | 3, uno navegando |
+| `@EntityGraph` | Una relación | **Dos** | Una |
+| Lo propio | Las capas con JPA | El N+1 por partida doble | **Contador con `@Modifying` y agregados con `@Query`** |
+| Endpoints | 10 | 12 | **13** |
 
-**Los dos tienen:** CRUD completo con PUT y PATCH, borrado lógico, paginación, ordenación saneada, criterios combinables, manejador global de errores y arranque con los dos motores.
+**Los tres tienen:** CRUD completo con PUT y PATCH, borrado lógico, paginación, ordenación saneada, criterios combinables, manejador global de errores y arranque con los dos motores.
 
 !!! info "En la UT6 no se toca nada de esto"
     Los servicios y los repositorios que acabas de escribir atenderán también un **WebSocket** y una consulta **GraphQL**. El único cambio en el servicio será un `publishEvent`: **dos líneas**.

@@ -376,6 +376,20 @@ public class FunkosServiceImpl implements FunkosService {
 }
 ```
 
+!!! danger "Dos anotaciones se llaman `@Transactional`, y el IDE elige la que no es"
+    | Import | ¿Tiene `readOnly`? |
+    |---|---|
+    | `jakarta.transaction.Transactional` | ❌ **No** |
+    | **`org.springframework.transaction.annotation.Transactional`** | ✅ **Sí** |
+
+    ```
+    error: annotation @Transactional does not have an attribute named readOnly
+    ```
+
+    Y lo que despista: **`@Transactional` a secas compila con las dos**, así que el error aparece solo en los métodos de lectura.
+
+    En IntelliJ: borra el import, cursor sobre la anotación y <kbd>Alt</kbd>+<kbd>Intro</kbd> → la de `org.springframework`.
+
 !!! success "Los tres patrones que se repiten en todos los servicios"
     **1 · Leer uno o lanzar 404**
 
