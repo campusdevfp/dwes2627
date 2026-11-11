@@ -193,7 +193,7 @@ nav:
       - 4. Configuración y variables de entorno: ut4/04-configuracion.md
       - 5. Dos proyectos paso a paso: ut4/05-proyectos.md
       - Examen práctico: ut4/examen.md
-      - Chuleta (PDF): ut4/chuleta.md
+      - Chuleta (común con UT5): ut4/chuleta.md
     - UT5 · RA6 · Spring Data con JPA y SQL:
       - ut5/index.md
       - 1. Spring Data y Spring Data JPA: ut5/01-spring-data-jpa-sql.md
@@ -202,7 +202,7 @@ nav:
       - 4. Tres proyectos paso a paso: ut5/04-proyectos.md
       - 5. Ampliación · MongoDB: ut5/05-mongodb.md
       - Examen práctico: ut5/examen.md
-      - Chuleta (PDF): ut5/chuleta.md
+      - Chuleta de Spring · UT4 y UT5 (PDF): ut5/chuleta.md
       - Transparencias · temas 1 y 2: ut5/transparencias.md
   - 2.º trimestre · 80 h:
     - Proyecto · Pulso de Madrid:

@@ -179,8 +179,7 @@ graph TB
     ```java
     // En Funko — LADO DUEÑO (la FK está en la tabla funkos)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "categoria_id", nullable = false,
-                foreignKey = @ForeignKey(name = "fk_funko_categoria"))
+    @JoinColumn(name = "categoria_id", nullable = false)
     private Categoria categoria;
 
     // En Categoria — LADO INVERSO

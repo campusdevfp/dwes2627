@@ -285,12 +285,11 @@ Sale bien aunque estés navegando en modo oscuro: la hoja de impresión fuerza f
 
 ## 9. Las chuletas de examen, en PDF
 
-Los exámenes prácticos de **UT4, UT5 y UT6** se hacen **con la chuleta de la unidad impresa**, y es la única documentación permitida.
+Los exámenes prácticos de **UT4, UT5 y UT6** se hacen **con su chuleta impresa**, y es la única documentación permitida. La UT4 y la UT5 comparten **una sola chuleta de Spring Boot**.
 
 | | Unidad | Descarga |
 |:-:|---|---|
-| **RA5** | Spring Boot, capas, REST y JDBC | [:material-file-pdf-box: chuleta-ut4.pdf](pdf/chuleta-ut4.pdf) |
-| **RA6** | Spring Data con JPA y SQL | [:material-file-pdf-box: chuleta-ut5.pdf](pdf/chuleta-ut5.pdf) |
+| **UT4 y UT5** | Spring Boot: capas, REST, JDBC, JPA y Java (colecciones y streams) · **una sola chuleta** | [:material-file-pdf-box: chuleta-spring.pdf](pdf/chuleta-spring.pdf) |
 | **RA7** | WebSockets, GraphQL y documentación | [:material-file-pdf-box: chuleta-ut6.pdf](pdf/chuleta-ut6.pdf) |
 
 Cada una son tres o cuatro caras e incluye, al final, **los errores que más caen en el examen** de esa unidad.

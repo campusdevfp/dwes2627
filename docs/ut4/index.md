@@ -19,7 +19,7 @@
 | | |
 |---|---|
 | [**Examen práctico**](examen.md) | Tres enunciados del formato del examen, con la rúbrica |
-| [**Chuleta**](chuleta.md) | Referencia en una página · **[PDF para el examen](../pdf/chuleta-ut4.pdf)** |
+| [**Chuleta**](../ut5/chuleta.md) | La de Spring Boot, **común a la UT4 y la UT5** · **[PDF para el examen](../pdf/chuleta-spring.pdf)** |
 
 !!! note "Base de datos sí, JPA no"
     Se habla con **H2 por JDBC**, con el SQL que escribes tú. **JPA e Hibernate son la [UT5](../ut5/index.md)**: aquí lo que se evalúa es la arquitectura.
@@ -28,7 +28,7 @@
 
 ## Cómo se evalúa
 
-:material-laptop: **Examen práctico, 100 % de la nota de la unidad.** Con el ordenador y **la [chuleta](../pdf/chuleta-ut4.pdf) impresa** como única documentación.
+:material-laptop: **Examen práctico, 100 % de la nota de la unidad.** Con el ordenador y **la [chuleta de Spring](../pdf/chuleta-spring.pdf) impresa** como única documentación.
 
 **Se te da** el proyecto que arranca (`pom.xml`, los `application*.properties`, `schema.sql`, `data.sql` y la clase de arranque) **y, ya escritos, el repositorio —interfaz, implementación con `JdbcClient` y `RowMapper`— y el mapeador**.
 

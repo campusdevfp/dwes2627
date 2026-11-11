@@ -19,7 +19,7 @@
 | | |
 |---|---|
 | [**Examen práctico**](examen.md) | **Dos enunciados** del formato del examen: uno de 2 tablas y otro de 3, con la rúbrica |
-| [**Chuleta**](chuleta.md) | Referencia en una página · **[PDF para el examen](../pdf/chuleta-ut5.pdf)** |
+| [**Chuleta**](chuleta.md) | La de Spring Boot, **común a la UT4 y la UT5**, con colecciones y streams · **[PDF para el examen](../pdf/chuleta-spring.pdf)** |
 | [**Transparencias**](transparencias.md) | Los temas 1 y 2 en 49 diapositivas, con paginación y ordenación al detalle · **[PDF](../archivos/ut5-transparencias-temas-1-2.pdf){ target="_blank" }** · `.pptx` |
 
 !!! info "Cómo se usa cada tema"
@@ -45,7 +45,7 @@
 
 ## Cómo se evalúa
 
-:material-laptop: **Examen práctico, 100 % de la nota de la unidad.** Cuatro horas, con el ordenador y **la [chuleta](../pdf/chuleta-ut5.pdf) impresa** como única documentación.
+:material-laptop: **Examen práctico, 100 % de la nota de la unidad.** Cuatro horas, con el ordenador y **la [chuleta de Spring](../pdf/chuleta-spring.pdf) impresa** como única documentación.
 
 **No empiezas con un folio en blanco.** Se te entrega **media aplicación funcionando**, con un ejemplo de cada cosa difícil, y tú replicas el patrón para el resto:
 

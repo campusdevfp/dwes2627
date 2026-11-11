@@ -334,7 +334,7 @@ cd bruno && bru run --env local        # con la API levantada
 
 | | |
 |---|---|
-| Documentación permitida | **La chuleta de la unidad impresa**. Nada más |
+| Documentación permitida | **La [chuleta de Spring](../pdf/chuleta-spring.pdf) impresa** (común a la UT4 y la UT5). Nada más |
 | Defensa oral | **No hay** |
 | Nota mínima | **5,0** |
 

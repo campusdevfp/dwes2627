@@ -50,7 +50,7 @@ Se entrega comprimido, **sin `target/` ni `datos/`**, con un `README.md` de diez
 
 | | |
 |---|---|
-| Documentación permitida | **La chuleta de la unidad impresa**. Nada más |
+| Documentación permitida | **La [chuleta de Spring](../pdf/chuleta-spring.pdf) impresa** (común a la UT4 y la UT5). Nada más |
 | Defensa oral | **No hay**: se corrige el código y la salida de las peticiones |
 | Nota mínima | **5,0**, y el bloque de capas no puede quedar en 0 |
 

@@ -313,10 +313,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "funkos", indexes = {
-        @Index(name = "idx_funko_nombre",  columnList = "nombre"),
-        @Index(name = "idx_funko_deleted", columnList = "is_deleted")
-})
+@Table(name = "funkos")
 public class Funko {
 
     @Id
@@ -334,8 +331,7 @@ public class Funko {
 
     /** LA RELACION. El lado dueño: aqui esta la clave ajena. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "categoria_id", nullable = false,
-                foreignKey = @ForeignKey(name = "fk_funko_categoria"))
+    @JoinColumn(name = "categoria_id", nullable = false)
     private Categoria categoria;
 
     @Column(name = "is_deleted", nullable = false)
@@ -1683,6 +1679,62 @@ curl https://start.spring.io/starter.zip \
 
 **La configuración es la misma del proyecto A**, cambiando `funkos` por `discos` en la URL de la base de datos.
 
+**Los paquetes.** El proyecto terminado, fichero a fichero: cada clase de los pasos siguientes va **exactamente aquí**.
+
+```
+src/main/java/es/iesx/discos/
+├── DiscosApiApplication.java
+│
+├── common/
+│   └── GlobalExceptionHandler.java                  paso 6
+│
+├── artistas/
+│   ├── models/        Artista.java                  paso 2
+│   ├── repositories/  ArtistasRepository.java       paso 4
+│   ├── dto/           ArtistaResponse.java          paso 5
+│   │                  ArtistaCreateRequest.java
+│   ├── mappers/       ArtistaMapper.java            paso 5
+│   ├── exceptions/    ArtistaNotFoundException.java paso 6
+│   │                  ArtistaConflictException.java
+│   ├── services/      ArtistasService.java          paso 7  ← la interfaz
+│   │                  ArtistasServiceImpl.java            ← la implementación
+│   └── controllers/   ArtistasRestController.java   paso 8
+│
+├── sellos/
+│   ├── models/        Sello.java                    paso 2
+│   ├── repositories/  SellosRepository.java         paso 4
+│   ├── dto/           SelloResponse.java            paso 5
+│   │                  SelloCreateRequest.java
+│   ├── mappers/       SelloMapper.java              paso 5
+│   ├── exceptions/    SelloNotFoundException.java   paso 6
+│   │                  SelloConflictException.java
+│   ├── services/      SellosService.java            paso 7
+│   │                  SellosServiceImpl.java
+│   └── controllers/   SellosRestController.java     paso 8
+│
+└── discos/
+    ├── models/        Disco.java                    paso 2
+    ├── repositories/  DiscosRepository.java         paso 4
+    ├── dto/           DiscoResponse.java            paso 5
+    │                  DiscoCreateRequest.java
+    │                  DiscoUpdateRequest.java
+    ├── mappers/       DiscoMapper.java              paso 5
+    ├── exceptions/    DiscoNotFoundException.java   paso 6
+    │                  DiscoConflictException.java
+    │                  DiscoBadRequestException.java
+    ├── services/      DiscosService.java            paso 7  (+ los filtros, paso 9)
+    │                  DiscosServiceImpl.java
+    └── controllers/   DiscosRestController.java     paso 8
+
+src/main/resources/
+├── application.properties  ·  application-dev.properties
+├── application-postgres.properties  ·  application-prod.properties
+├── data.sql                                         paso 3
+└── data-postgres.sql
+```
+
+**Son 34 clases**: 10 en `artistas`, 10 en `sellos`, 12 en `discos` y las 2 de siempre. `Artista` y `Sello` son **idénticos en estructura**: escribe uno y copia el otro cambiando los nombres.
+
 ```mermaid
 erDiagram
     ARTISTAS ||--o{ DISCOS : "graba"
@@ -1805,10 +1857,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "discos", indexes = {
-        @Index(name = "idx_disco_titulo",  columnList = "titulo"),
-        @Index(name = "idx_disco_deleted", columnList = "is_deleted")
-})
+@Table(name = "discos")
 public class Disco {
 
     @Id
@@ -1826,14 +1875,12 @@ public class Disco {
 
     /** RELACION 1 · el artista que lo graba. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "artista_id", nullable = false,
-                foreignKey = @ForeignKey(name = "fk_disco_artista"))
+    @JoinColumn(name = "artista_id", nullable = false)
     private Artista artista;
 
     /** RELACION 2 · el sello que lo edita. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "sello_id", nullable = false,
-                foreignKey = @ForeignKey(name = "fk_disco_sello"))
+    @JoinColumn(name = "sello_id", nullable = false)
     private Sello sello;
 
     @Column(name = "is_deleted", nullable = false)
@@ -1879,7 +1926,7 @@ public class Disco {
 ```
 
 !!! success "Es exactamente lo mismo que el proyecto A, dos veces"
-    Dos `@ManyToOne`, los dos `LAZY`, los dos `optional = false`, cada uno con su `@JoinColumn` y su clave ajena con nombre.
+    Dos `@ManyToOne`, los dos `LAZY`, los dos `optional = false`, cada uno con su `@JoinColumn`.
 
     **El constructor ahora recibe las dos entidades ya resueltas**: el servicio busca el artista y el sello antes de construir el disco.
 
@@ -2932,9 +2979,9 @@ SPRING_PROFILES_ACTIVE=postgres ./mvnw spring-boot:run
 
 # Las mismas peticiones, y las tablas que ha creado Hibernate
 docker compose exec postgres psql -U dwes -d discos -c '\d discos'
-# Foreign-key constraints:
-#     "fk_disco_artista" FOREIGN KEY (artista_id) REFERENCES artistas(id)
-#     "fk_disco_sello"   FOREIGN KEY (sello_id)   REFERENCES sellos(id)
+# Foreign-key constraints:            ← los nombres los pone Hibernate
+#     "fkXXXX…" FOREIGN KEY (artista_id) REFERENCES artistas(id)
+#     "fkYYYY…" FOREIGN KEY (sello_id)   REFERENCES sellos(id)
 ```
 
 ```bash
@@ -3072,14 +3119,57 @@ curl https://start.spring.io/starter.zip \
 
 **La configuración es la misma del proyecto A**, cambiando el nombre de la base de datos por `instituto`.
 
+**Los paquetes.** El proyecto terminado, fichero a fichero:
+
 ```
 src/main/java/es/iesx/instituto/
 ├── InstitutoApiApplication.java
-├── common/GlobalExceptionHandler.java
-├── cursos/    { controllers, dto, exceptions, mappers, models, repositories, services }
-├── alumnos/   { controllers, dto, exceptions, mappers, models, repositories, services }
-└── notas/     { dto, mappers, models, repositories }
+│
+├── common/
+│   └── GlobalExceptionHandler.java                  paso 6
+│
+├── cursos/
+│   ├── models/        Curso.java                    paso 2
+│   ├── repositories/  CursosRepository.java         paso 4
+│   ├── dto/           CursoResponse.java            paso 5
+│   │                  CursoCreateRequest.java
+│   │                  EstadisticaResponse.java      ← no viene de ninguna entidad
+│   ├── mappers/       CursoMapper.java              paso 5
+│   ├── exceptions/    CursoNotFoundException.java   paso 6
+│   │                  CursoConflictException.java
+│   ├── services/      CursosService.java            paso 7  ← la interfaz
+│   │                  CursosServiceImpl.java              ← la implementación
+│   └── controllers/   CursosRestController.java     paso 8
+│
+├── alumnos/
+│   ├── models/        Alumno.java                   paso 2
+│   ├── repositories/  AlumnosRepository.java        paso 4
+│   ├── dto/           AlumnoResponse.java           paso 5
+│   │                  AlumnoCreateRequest.java
+│   │                  AlumnoUpdateRequest.java
+│   ├── mappers/       AlumnoMapper.java             paso 5
+│   ├── exceptions/    AlumnoNotFoundException.java  paso 6
+│   │                  AlumnoConflictException.java
+│   │                  AlumnoBadRequestException.java
+│   ├── services/      AlumnosService.java           paso 7  (+ los filtros, paso 9)
+│   │                  AlumnosServiceImpl.java
+│   └── controllers/   AlumnosRestController.java    paso 8  ← también las rutas /{id}/notas
+│
+└── notas/                                           ← sin servicio ni controlador
+    ├── models/        Nota.java                     paso 2
+    ├── repositories/  NotasRepository.java          paso 4
+    ├── dto/           NotaResponse.java             paso 5
+    │                  NotaCreateRequest.java
+    └── mappers/       NotaMapper.java               paso 5
+
+src/main/resources/
+├── application.properties  ·  application-dev.properties
+├── application-postgres.properties  ·  application-prod.properties
+├── data.sql                                         paso 3
+└── data-postgres.sql
 ```
+
+**Son 30 clases**: 11 en `cursos`, 12 en `alumnos`, 5 en `notas` y las 2 de siempre.
 
 !!! info "`notas` no tiene servicio ni controlador propios"
     Una nota **no existe sin su alumno**: se crea desde `POST /alumnos/{id}/notas` y se consulta desde `GET /alumnos/{id}/notas`.
@@ -3143,10 +3233,7 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "alumnos", indexes = {
-        @Index(name = "idx_alumno_apellidos", columnList = "apellidos"),
-        @Index(name = "idx_alumno_activo",    columnList = "activo")
-})
+@Table(name = "alumnos")
 public class Alumno {
 
     @Id
@@ -3164,8 +3251,7 @@ public class Alumno {
 
     /** ESLABON 1 de la cadena. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "curso_id", nullable = false,
-                foreignKey = @ForeignKey(name = "fk_alumno_curso"))
+    @JoinColumn(name = "curso_id", nullable = false)
     private Curso curso;
 
     @Column(nullable = false)
@@ -3231,8 +3317,7 @@ public class Nota {
 
     /** ESLABON 2 de la cadena. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "alumno_id", nullable = false,
-                foreignKey = @ForeignKey(name = "fk_nota_alumno"))
+    @JoinColumn(name = "alumno_id", nullable = false)
     private Alumno alumno;
 
     protected Nota() {}
