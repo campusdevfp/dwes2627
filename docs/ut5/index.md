@@ -45,7 +45,7 @@
 
 ## Cómo se evalúa
 
-:material-laptop: **Examen práctico, 100 % de la nota de la unidad.** Cuatro horas, con el ordenador y **la [chuleta de Spring](../pdf/chuleta-spring.pdf) impresa** como única documentación.
+:material-laptop: **Examen práctico, 100 % de la nota de la unidad.** Cuatro horas, con el ordenador y **la [chuleta del examen práctico](../pdf/chuleta-practico.pdf) impresa** como única documentación.
 
 **No empiezas con un folio en blanco.** Se te entrega **media aplicación funcionando**, con un ejemplo de cada cosa difícil, y tú replicas el patrón para el resto:
 

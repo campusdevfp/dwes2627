@@ -1,455 +1,439 @@
-# 2. GraphQL
+# 2. GraphQL con Spring Boot
 
-**Un solo endpoint, `/graphql`, y el cliente dice qué campos quiere.** Nada más cambia: los servicios y los repositorios de la UT4 y la UT5 se reutilizan tal cual.
+!!! abstract "En esta página"
+    Qué es GraphQL y en qué se diferencia de REST, cómo se escribe un **esquema**, los tres tipos de operación (**query**, **mutation** y **subscription**), cómo los resuelve **Spring for GraphQL**, y el problema más importante de GraphQL: el **N+1**. Los [laboratorios](05-laboratorios-graphql.md) lo llevan a código paso a paso.
+
+---
+
+## 2.1 El problema que resuelve
+
+Una pantalla necesita «los libros, con el nombre de su autor y el título de sus dos últimas reseñas». Con REST:
+
+```mermaid
+sequenceDiagram
+    participant C as Cliente
+    participant API as API REST
+    C->>API: GET /libros
+    API-->>C: 20 libros (con 15 campos cada uno)
+    loop por cada libro
+        C->>API: GET /autores/{id}
+        API-->>C: autor completo
+        C->>API: GET /libros/{id}/resenas
+        API-->>C: todas las reseñas
+    end
+    Note over C,API: 41 peticiones y muchos campos que no se usan
+```
+
+Son los dos problemas típicos de REST:
+
+| Problema | Qué pasa |
+|---|---|
+| **Over-fetching** | Te llegan más datos de los que necesitas (15 campos cuando usas 2) |
+| **Under-fetching** | Una petición no basta y hay que encadenar varias |
+
+Con GraphQL, **el cliente describe exactamente lo que quiere** en una sola petición:
+
+```graphql
+query {
+  libros {
+    titulo
+    autor { nombre }
+    resenas(ultimas: 2) { titulo }
+  }
+}
+```
+
+```mermaid
+sequenceDiagram
+    participant C as Cliente
+    participant G as API GraphQL
+    C->>G: POST /graphql { query: "libros { titulo autor { nombre } ... }" }
+    G-->>C: 200 { data: { libros: [ ...solo los campos pedidos... ] } }
+```
+
+### REST frente a GraphQL
 
 | | REST | GraphQL |
 |---|---|---|
-| URLs | Una por recurso | **Una sola**: `/graphql` |
-| Qué devuelve | Lo que decide el servidor | **Lo que pide el cliente** |
-| Traer de más | `?` y endpoints a medida | No: pides los campos |
-| Traer de menos | Varias peticiones | **Una** con los anidados |
-| Versionado | `/v1`, `/v2` | El esquema crece |
-| Códigos HTTP | 200/400/404/409 | **Siempre 200** + `errors` |
+| **URL** | Muchas: `/libros`, `/autores/{id}`… | **Una**: `/graphql` |
+| **Método HTTP** | GET, POST, PUT, DELETE… | Casi siempre **POST** |
+| **Qué campos vuelven** | Los que decide el servidor | **Los que pide el cliente** |
+| **Contrato** | OpenAPI (opcional) | **El esquema**, obligatorio y tipado |
+| **Errores** | Código HTTP (404, 409…) | **`200`** con una lista `errors` en el cuerpo |
+| **Caché HTTP** | Fácil (GET por URL) | Difícil (todo es POST a la misma URL) |
+| **Tiempo real** | No (hace falta WebSocket o SSE) | **Suscripciones**, en el propio lenguaje |
+| **Cuándo encaja** | Recursos sencillos, APIs públicas, caché | Pantallas que combinan muchos datos, apps móviles |
+
+!!! warning "GraphQL no sustituye a REST"
+    Es **otro transporte** sobre los mismos servicios. Lo normal en una empresa es tener los dos: REST para integraciones y GraphQL para el *front*.
 
 ---
 
-## 2.1. El esquema: el contrato
+## 2.2 El esquema: el contrato
 
-El esquema vive en `src/main/resources/graphql/schema.graphqls` y es **de donde sale todo**: la validación, la documentación y el autocompletado del playground.
+El esquema se escribe en **SDL** (*Schema Definition Language*) en ficheros `.graphqls`. En Spring Boot van en **`src/main/resources/graphql/`**.
 
-```graphql title="schema.graphqls"
-type Producto {
-    id: ID!
-    nombre: String!
-    precio: Float!
-    stock: Int!
-    categoria: Categoria!
+```graphql
+type Query {                                  # lo que se puede LEER
+  libros: [Libro!]!
+  libro(id: ID!): Libro
 }
 
-type Categoria {
-    id: ID!
-    nombre: String!
-    productos: [Producto!]!
+type Mutation {                               # lo que se puede CAMBIAR
+  crearLibro(entrada: LibroInput!): Libro!
+  borrarLibro(id: ID!): Boolean!
 }
 
-input ProductoInput {
-    nombre: String!
-    precio: Float!
-    stock: Int!
-    categoriaId: ID!
+type Subscription {                           # lo que se puede ESCUCHAR
+  libroCreado: Libro!
 }
 
-type Query {
-    productos: [Producto!]!
-    productoById(id: ID!): Producto
-    categorias: [Categoria!]!
-    categoriaById(id: ID!): Categoria
+type Libro {
+  id: ID!
+  titulo: String!
+  anio: Int
+  genero: Genero!
+  autor: Autor!
 }
 
-type Mutation {
-    crearProducto(input: ProductoInput!): Producto!
-    actualizarProducto(id: ID!, input: ProductoInput!): Producto!
-    eliminarProducto(id: ID!): Boolean!
+type Autor {
+  id: ID!
+  nombre: String!
+  libros: [Libro!]!
 }
 
-type Subscription {
-    productoCreado: Producto!
+input LibroInput {                            # los datos de ENTRADA van en "input"
+  titulo: String!
+  anio: Int
+  genero: Genero!
+  autorId: ID!
 }
+
+enum Genero { NOVELA ENSAYO POESIA }
 ```
 
-### Las cuatro piezas, y cuándo cada una
+| Elemento | Significado |
+|---|---|
+| `String`, `Int`, `Float`, `Boolean`, `ID` | Tipos escalares de serie |
+| `!` | **No nulo**. `String!` siempre trae valor |
+| `[Libro!]!` | Una lista **no nula** de libros **no nulos** |
+| `type` | Un tipo de **salida** |
+| `input` | Un tipo de **entrada** (para los argumentos) |
+| `enum` | Valores cerrados |
+| `Query`, `Mutation`, `Subscription` | Los tres **puntos de entrada** del esquema |
 
-| | Qué es | Cuándo |
-|---|---|---|
-| `type` | Un objeto que **sale** | Lo que devuelves: `Producto`, `Categoria` |
-| `input` | Un objeto que **entra** | Los argumentos de las mutaciones |
-| `enum` | Valores cerrados | `enum Estado { ACTIVO INACTIVO }` |
-| `Query` / `Mutation` / `Subscription` | Los tres puntos de entrada | Leer / escribir / escuchar |
-
-!!! success "Los tipos y los símbolos, de una vez"
-    **Escalares:** `Int`, `Float`, `String`, `Boolean`, `ID`.
-
-    | Se escribe | Significa |
-    |---|---|
-    | `String` | Puede ser `null` |
-    | `String!` | **No** puede ser `null` |
-    | `[Producto]` | La lista puede ser `null`, y sus elementos también |
-    | `[Producto!]!` | **La lista existe siempre y ningún elemento es `null`** |
-
-    **`[Producto!]!` es lo que quieres casi siempre**: una colección vacía es `[]`, no `null`.
-
-!!! warning "`type` e `input` no son intercambiables"
-    Un `type` **no** se puede usar como argumento, y un `input` no se puede devolver. Si lo intentas, la aplicación **no arranca**:
-
-    ```
-    The type 'Producto' is not an input type, but was used in an input type position
-    ```
-
-    Por eso hay un `ProductoInput` aparte del `Producto`, igual que en REST hay un `ProductoCreateRequest` aparte del `ProductoResponse`. **Es la misma idea del DTO.**
+```mermaid
+classDiagram
+    class Query {
+      libros() [Libro]
+      libro(id) Libro
+    }
+    class Libro {
+      ID id
+      String titulo
+      Int anio
+      Genero genero
+      Autor autor
+    }
+    class Autor {
+      ID id
+      String nombre
+      libros() [Libro]
+    }
+    Query --> Libro
+    Libro --> Autor
+    Autor --> Libro
+```
 
 ---
 
-## 2.2. Instalación y configuración
+## 2.3 Las tres operaciones
 
-```xml title="pom.xml"
-<dependency>
-  <groupId>org.springframework.boot</groupId>
-  <artifactId>spring-boot-starter-graphql</artifactId>
-</dependency>
-
-<!-- Solo si usas Subscription -->
-<dependency>
-  <groupId>org.springframework.boot</groupId>
-  <artifactId>spring-boot-starter-webflux</artifactId>
-</dependency>
-
-<dependency>
-  <groupId>org.springframework.graphql</groupId>
-  <artifactId>spring-graphql-test</artifactId>
-  <scope>test</scope>
-</dependency>
-```
-
-```properties title="application.properties"
-spring.graphql.path=/graphql
-spring.graphql.graphiql.enabled=true
-spring.graphql.graphiql.path=/graphiql
-```
-
-!!! danger "`graphiql.enabled=true` solo en `dev`"
-    El playground **expone el esquema entero** con introspección: todos los tipos, todos los campos y todas las mutaciones. En producción va a `false`, junto con la consola de H2 y Swagger UI.
-
----
-
-## 2.3. El controlador: resolutores
-
-```java title="productos/graphql/ProductosGraphQLController.java"
-@Controller
-public class ProductosGraphQLController {
-
-    private final ProductosService productosService;
-    private final CategoriasService categoriasService;
-
-    /** Para la suscripción: un bus en memoria. */
-    private final Sinks.Many<ProductoResponse> creados =
-            Sinks.many().multicast().onBackpressureBuffer();
-
-    public ProductosGraphQLController(ProductosService productosService,
-                                      CategoriasService categoriasService) {
-        this.productosService = productosService;
-        this.categoriasService = categoriasService;
-    }
-
-    // ───── Queries ─────
-    @QueryMapping
-    public List<ProductoResponse> productos() {
-        return productosService.findAll();
-    }
-
-    @QueryMapping
-    public ProductoResponse productoById(@Argument Long id) {
-        return productosService.findById(id);          // lanza 404 → error GraphQL
-    }
-
-    // ───── Mutaciones ─────
-    @MutationMapping
-    public ProductoResponse crearProducto(@Argument @Valid ProductoInput input) {
-        var creado = productosService.save(input.toRequest());
-        creados.tryEmitNext(creado);                   // avisa a los suscriptores
-        return creado;
-    }
-
-    @MutationMapping
-    public ProductoResponse actualizarProducto(@Argument Long id,
-                                               @Argument @Valid ProductoInput input) {
-        return productosService.update(id, input.toRequest());
-    }
-
-    @MutationMapping
-    public Boolean eliminarProducto(@Argument Long id) {
-        productosService.deleteById(id);
-        return true;
-    }
-
-    // ───── Suscripción ─────
-    @SubscriptionMapping
-    public Flux<ProductoResponse> productoCreado() {
-        return creados.asFlux();
-    }
-}
-```
-
-### Las cuatro anotaciones, y para qué sirve cada una
-
-| | Resuelve | Equivale en REST a |
-|---|---|---|
-| `@QueryMapping` | Un campo de `Query` | `@GetMapping` |
-| `@MutationMapping` | Un campo de `Mutation` | `@PostMapping` / `@PutMapping` / `@DeleteMapping` |
-| `@SubscriptionMapping` | Un campo de `Subscription` | Un WebSocket |
-| `@SchemaMapping` / `@BatchMapping` | **Un campo dentro de un tipo** | — |
-
-!!! success "El método se llama igual que el campo del esquema"
-    `productoById(id: ID!)` en el esquema → `public ProductoResponse productoById(@Argument Long id)`.
-
-    Si no coinciden, GraphQL **no avisa al arrancar**: la consulta devuelve `null` en ese campo y te quedas mirando. Para que no pase, se pone `@QueryMapping("productoById")` con el nombre explícito, o se revisa el esquema a la primera consulta.
-
-!!! danger "Los resolutores devuelven DTOs, no entidades"
-    Es la misma regla de la UT5, y aquí importa más: GraphQL **navega** por los campos. Si devuelves la entidad, el cliente puede pedir `categoria { productos { categoria { … } } }` y provocar un bucle de consultas que no habías previsto.
-
-### El campo calculado y el N+1
-
-```java title="Resolver un campo que no está en el DTO"
-/** Campo del tipo Producto que NO viene del servicio. */
-@SchemaMapping(typeName = "Producto", field = "stockBajo")
-public Boolean stockBajo(ProductoResponse producto) {
-    return producto.stock() < 5;
-}
-
-/** Resuelve categoria para TODOS los productos de golpe: 1 consulta, no N. */
-@BatchMapping(typeName = "Producto")
-public Map<ProductoResponse, CategoriaResponse> categoria(List<ProductoResponse> productos) {
-    var ids = productos.stream().map(ProductoResponse::categoriaId).distinct().toList();
-    var porId = categoriasService.findAllById(ids).stream()
-            .collect(toMap(CategoriaResponse::id, c -> c));
-    return productos.stream()
-            .collect(toMap(p -> p, p -> porId.get(p.categoriaId())));
-}
-```
-
-!!! danger "`@SchemaMapping` por elemento es el N+1 de GraphQL"
-    `@SchemaMapping` se ejecuta **una vez por cada elemento de la lista**. Con 50 productos, eso son **50 consultas** para traer las categorías.
-
-    **`@BatchMapping` recibe la lista completa y devuelve un `Map`.** Una consulta. Es el equivalente exacto del `JOIN FETCH` de la UT5, y es lo que se corrige en el examen.
-
----
-
-## 2.4. Probar la API
-
-=== "Leer con los anidados"
+=== "Query (leer)"
 
     ```graphql
     query {
-      productos {
-        id
-        nombre
-        precio
-        categoria { nombre }
+      libro(id: 3) {
+        titulo
+        autor { nombre }
       }
     }
     ```
 
-    **Esa consulta anidada es el argumento de venta de GraphQL**: en REST serían dos peticiones, o un endpoint hecho a medida.
-
-=== "Pedir menos campos"
-
-    ```graphql
-    query {
-      productos { nombre precio }
-    }
+    ```json
+    { "data": { "libro": { "titulo": "Nada", "autor": { "nombre": "Carmen Laforet" } } } }
     ```
 
-    El mismo endpoint, la mitad de JSON. En REST harían falta `?fields=` o un DTO nuevo.
-
-=== "Crear"
+=== "Mutation (cambiar)"
 
     ```graphql
     mutation {
-      crearProducto(input: {
-        nombre: "Raqueta Pro", precio: 120.5, stock: 10, categoriaId: "1"
-      }) {
+      crearLibro(entrada: { titulo: "Tiempo de silencio", genero: NOVELA, autorId: 2 }) {
         id
-        nombre
-        categoria { nombre }
+        titulo
       }
     }
     ```
 
-    **La mutación también elige los campos de la respuesta**: eso que va entre llaves al final.
-
-=== "Borrar y escuchar"
-
-    ```graphql
-    mutation { eliminarProducto(id: "1") }
+    ```json
+    { "data": { "crearLibro": { "id": "9", "titulo": "Tiempo de silencio" } } }
     ```
+
+=== "Subscription (escuchar)"
 
     ```graphql
     subscription {
-      productoCreado { id nombre precio }
+      libroCreado { titulo }
     }
     ```
 
-    La suscripción se queda abierta y recibe cada producto nuevo. Por debajo **es un WebSocket**: lo mismo del tema 1, con el esquema por delante.
+    La respuesta no es una: es **un flujo**. Cada vez que alguien crea un libro, llega un mensaje por **WebSocket**.
 
-=== "Con `curl`"
+=== "Con variables"
 
-    ```bash
-    curl -s localhost:8080/graphql \
-      -H "Content-Type: application/json" \
-      -d '{"query":"{ productos { nombre categoria { nombre } } }"}' | jq
+    ```graphql
+    query Uno($id: ID!) {
+      libro(id: $id) { titulo }
+    }
     ```
 
     ```json
-    { "data": { "productos": [
-        { "nombre": "Teclado mecánico", "categoria": { "nombre": "INFORMATICA" } }
-    ]}}
+    { "variables": { "id": 3 } }
     ```
+
+    Así la consulta es fija y solo cambian los datos, igual que un `PreparedStatement`.
+
+### Un error en GraphQL
+
+```json
+{
+  "data": { "libro": null },
+  "errors": [
+    {
+      "message": "No existe el libro 99",
+      "path": ["libro"],
+      "extensions": { "classification": "NOT_FOUND" }
+    }
+  ]
+}
+```
+
+!!! danger "El `200` que es un error"
+    En GraphQL la respuesta HTTP es casi siempre **`200`**, aunque haya fallado. **El error va dentro**, en `errors`. Un cliente que solo mire el código HTTP se cree que todo fue bien.
 
 ---
 
-## 2.5. Los errores
+## 2.4 Spring for GraphQL
 
-```java title="graphql/GraphQLExceptionResolver.java"
+Dependencias: **`spring-boot-starter-graphql`** y **`spring-boot-starter-web`** (el endpoint `/graphql` va por HTTP). Para las suscripciones, además, **`spring-boot-starter-websocket`**.
+
+```properties
+spring.graphql.graphiql.enabled=true        # consola web en /graphiql
+spring.graphql.websocket.path=/graphql      # suscripciones por WebSocket
+```
+
+Cada campo del esquema se **resuelve** con un método de un `@Controller`:
+
+| Anotación | Resuelve | Ejemplo |
+|---|---|---|
+| `@QueryMapping` | Un campo de `Query` | `libros()`, `libro(id)` |
+| `@MutationMapping` | Un campo de `Mutation` | `crearLibro(entrada)` |
+| `@SubscriptionMapping` | Un campo de `Subscription` (devuelve `Flux`) | `libroCreado()` |
+| `@SchemaMapping` | Un campo de **otro tipo** | `Libro.autor`, `Autor.libros` |
+| `@BatchMapping` | Un campo de otro tipo, **por lotes** (evita el N+1) | `Libro.autor` para todos los libros a la vez |
+| `@Argument` | Un argumento del esquema | `@Argument Long id` |
+
+```java
+@Controller
+public class LibroGraphQlController {
+
+    private final LibroService service;
+    public LibroGraphQlController(LibroService service) { this.service = service; }
+
+    @QueryMapping
+    public List<Libro> libros() { return service.findAll(); }
+
+    @QueryMapping
+    public Libro libro(@Argument Long id) { return service.findById(id); }
+
+    @MutationMapping
+    public Libro crearLibro(@Argument LibroInput entrada) { return service.crear(entrada); }
+
+    @SchemaMapping(typeName = "Libro", field = "autor")
+    public Autor autor(Libro libro) { return libro.getAutor(); }
+}
+```
+
+!!! tip "El nombre manda"
+    Si el método se llama igual que el campo del esquema, no hace falta indicar nada más. `@QueryMapping libros()` resuelve `Query.libros`. Si los nombres no coinciden: `@QueryMapping(name = "libros")`.
+
+### Cómo se resuelve una consulta
+
+GraphQL recorre la consulta **como un árbol** y llama a un resolutor por cada campo que no sea un simple atributo:
+
+```mermaid
+flowchart TD
+    Q["query { libros { titulo autor { nombre } } }"] --> R1["@QueryMapping libros()<br/>→ 20 libros"]
+    R1 --> T["titulo<br/>(atributo: getTitulo())"]
+    R1 --> R2["@SchemaMapping autor(libro)<br/>→ se llama 20 veces"]
+    R2 --> N["nombre<br/>(atributo: getNombre())"]
+```
+
+---
+
+## 2.5 El problema del N+1
+
+Mira el árbol de arriba: `autor(libro)` se llama **una vez por libro**. Si cada llamada hace una consulta a la base de datos:
+
+```mermaid
+sequenceDiagram
+    participant G as GraphQL
+    participant DB as Base de datos
+    G->>DB: SELECT * FROM libros              (1)
+    loop 20 libros
+        G->>DB: SELECT * FROM autores WHERE id = ?   (N)
+    end
+    Note over G,DB: 1 + 20 = 21 consultas
+```
+
+Con `@BatchMapping`, Spring junta **todos** los libros y llama **una sola vez**:
+
+```java
+@BatchMapping(typeName = "Libro", field = "autor")
+public Map<Libro, Autor> autor(List<Libro> libros) {
+    List<Long> ids = libros.stream().map(l -> l.getAutor().getId()).distinct().toList();
+    Map<Long, Autor> porId = autorRepository.findAllById(ids).stream()
+            .collect(Collectors.toMap(Autor::getId, a -> a));
+    return libros.stream().collect(Collectors.toMap(l -> l, l -> porId.get(l.getAutor().getId())));
+}
+```
+
+```mermaid
+sequenceDiagram
+    participant G as GraphQL
+    participant DB as Base de datos
+    G->>DB: SELECT * FROM libros                          (1)
+    G->>DB: SELECT * FROM autores WHERE id IN (1,2,3,…)   (1)
+    Note over G,DB: 2 consultas, haya 20 libros o 2000
+```
+
+| | Consultas con 20 libros | Con 2000 libros |
+|---|:-:|:-:|
+| `@SchemaMapping` (uno a uno) | 21 | 2001 |
+| `@BatchMapping` (por lotes) | **2** | **2** |
+
+!!! note "Cómo se ve"
+    Activa `spring.jpa.show-sql=true`, lanza la consulta y **cuenta las líneas `Hibernate:`** en la consola. Es la forma de comprobar que el `@BatchMapping` funciona.
+
+---
+
+## 2.6 Errores con significado
+
+Por defecto, una excepción tuya sale como `INTERNAL_ERROR`. Para que salga `NOT_FOUND`, `BAD_REQUEST`…, se traduce con un **resolutor de excepciones**:
+
+```java
 @Component
-public class GraphQLExceptionResolver extends DataFetcherExceptionResolverAdapter {
+public class ErroresGraphQl extends DataFetcherExceptionResolverAdapter {
 
     @Override
     protected GraphQLError resolveToSingleError(Throwable ex, DataFetchingEnvironment env) {
-        var tipo = switch (ex) {
-            case ProductoNotFoundException e -> ErrorType.NOT_FOUND;
-            case ProductoConflictException e -> ErrorType.BAD_REQUEST;
-            default -> null;                      // los demás, sin tocar
+        ErrorType tipo = switch (ex) {
+            case LibroNotFoundException e -> ErrorType.NOT_FOUND;
+            case IllegalArgumentException e -> ErrorType.BAD_REQUEST;
+            default -> null;                       // null: lo trata Spring (INTERNAL_ERROR)
         };
         if (tipo == null) return null;
-
-        return GraphqlErrorBuilder.newError(env)
-                .errorType(tipo)
-                .message(ex.getMessage())
-                .build();
+        return GraphqlErrorBuilder.newError(env).errorType(tipo).message(ex.getMessage()).build();
     }
 }
 ```
 
-!!! danger "GraphQL devuelve **200** incluso cuando falla"
-    ```json
-    {
-      "errors": [{
-        "message": "No se ha encontrado el producto con id: 99",
-        "extensions": { "classification": "NOT_FOUND" }
-      }],
-      "data": { "productoById": null }
-    }
-    ```
-
-    **El código HTTP es 200.** El error va dentro del cuerpo, en `errors`, y `data` puede traer una parte buena y otra a `null`.
-
-    Consecuencia práctica: un cliente que solo mire `response.status` **no se entera de nada**. Y en los tests, `GraphQlTester` tiene `.errors()` justo por esto.
-
-!!! warning "Sin el resolutor, el mensaje se pierde"
-    Por defecto, cualquier excepción que no reconozca sale como:
-
-    ```
-    "message": "INTERNAL_ERROR for 8f3a1b…"
-    ```
-
-    Ese identificador solo sirve para buscarlo en el log del servidor. **El cliente se queda sin saber qué ha pasado**, y por eso el resolutor es obligatorio.
+`ErrorType` es `org.springframework.graphql.execution.ErrorType`: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `INTERNAL_ERROR`.
 
 ---
 
-## El flujo completo
+## 2.7 Suscripciones
+
+Una suscripción devuelve un **`Flux`**: un flujo de valores en el tiempo (lo verás a fondo en [WebFlux](03-webflux.md)). La pieza que conecta «alguien crea un libro» con «los suscritos se enteran» es un **`Sinks.Many`**, una especie de altavoz:
 
 ```mermaid
 flowchart LR
-  A["Cliente"] -->|"query / mutation"| B["/graphql"]
-  B --> C["@QueryMapping<br/>@MutationMapping"]
-  C --> D["@Service<br/>el de la UT5, sin tocar"]
-  D --> E[("BD")]
-  C -.->|"campos anidados"| F["@BatchMapping"]
-  F --> D
-  C -.->|"excepciones"| G["DataFetcherExceptionResolver"]
-  G -.->|"200 + errors"| A
+    M["mutation crearLibro"] --> S["LibroService"]
+    S -- "sink.tryEmitNext(libro)" --> K(("Sinks.Many<br/>multicast"))
+    K -- "asFlux()" --> F1["subscription (cliente 1)"]
+    K -- "asFlux()" --> F2["subscription (cliente 2)"]
 ```
 
-!!! success "Lo que hay que llevarse"
-    - El **esquema** es el contrato: tipos, `input`, y `!` donde no puede haber `null`
-    - **Cuatro anotaciones**: `@QueryMapping`, `@MutationMapping`, `@SubscriptionMapping` y `@BatchMapping`
-    - **`@BatchMapping`, no `@SchemaMapping`**, para los campos anidados de una lista
-    - **Siempre 200**: los errores van en `errors`, y hacen falta el resolutor y `ErrorType`
-    - El servicio **no se toca**: es el de la UT5
+```java
+@Component
+public class AltavozLibros {
+    private final Sinks.Many<Libro> sink = Sinks.many().multicast().onBackpressureBuffer();
+    public void emitir(Libro libro) { sink.tryEmitNext(libro); }
+    public Flux<Libro> flujo() { return sink.asFlux(); }
+}
+```
+
+```java
+@SubscriptionMapping
+public Flux<Libro> libroCreado() { return altavoz.flujo(); }
+```
+
+Las suscripciones viajan por **WebSocket** (protocolo `graphql-transport-ws`) en la ruta de `spring.graphql.websocket.path`. **GraphiQL** las soporta: abre una pestaña con la suscripción y otra con la mutación.
 
 ---
 
-## Casos especiales
+## 2.8 Cómo se prueba
 
-### Un `null` en un campo marcado con `!`
-
-Si tu resolutor devuelve `null` en un campo declarado `String!`, GraphQL **no devuelve ese campo a `null`: anula el objeto padre entero** y lo reporta como error.
-
-```graphql
-type Producto { categoria: Categoria! }     # ← el "!"
-```
-
-Un producto cuya categoría se haya borrado hace que **el producto desaparezca de la lista**, no solo su categoría. La no-nulabilidad **se propaga hacia arriba**.
-
-**Qué hacer:** marca con `!` solo lo que de verdad no puede faltar. En la duda, sin `!`: un campo `null` es un problema pequeño; un listado que se anula entero, no.
-
-### Todo va por `POST`, y eso quita la caché
-
-| | Comportamiento |
+| Herramienta | Para qué |
 |---|---|
-| Varias `query` en una petición | **En paralelo** |
-| Varias `mutation` en una petición | **En serie y en orden**: la segunda ve el efecto de la primera |
-| Verbo HTTP | **`POST` siempre**, también para leer |
+| **GraphiQL** (`/graphiql`) | Escribir consultas con autocompletado y ver el esquema |
+| **`curl`** | `curl -X POST localhost:8080/graphql -H 'Content-Type: application/json' -d '{"query":"{ libros { titulo } }"}'` |
+| **Postman** → *New* → *GraphQL* | Lee el esquema y autocompleta |
+| **`@GraphQlTest` + `GraphQlTester`** | Test del controlador, sin servidor |
+| **`@SpringBootTest` + `HttpGraphQlTester`** | Test de extremo a extremo |
 
-Y la consecuencia de lo último: **la caché HTTP no funciona.** `ETag`, `Cache-Control` y las cachés intermedias se apoyan en que un `GET` con la misma URL devuelve lo mismo, y aquí la URL es siempre `/graphql`.
+```java
+@GraphQlTest(LibroGraphQlController.class)
+class LibroGraphQlControllerTest {
+    @Autowired GraphQlTester tester;
+    @MockitoBean LibroService service;
 
-En REST la caché es gratis. En GraphQL hay que montarla dentro de la aplicación —`@Cacheable` en el servicio, como en la UT4— o delante con una caché que entienda consultas.
-
-**Esta fila y la de los códigos de estado son las que deciden en la práctica**: GraphQL gana cuando el cliente es una app con muchas pantallas sobre los mismos datos; REST gana cuando el consumo es homogéneo y la caché importa.
-
-### Monitorizar una API que siempre responde 200
-
-Un panel que avise de 4xx y 5xx **no avisará nunca** con GraphQL: los errores van en el cuerpo y el estado es 200.
-
-**Qué monitorizar:** la presencia del campo `errors` en la respuesta, y las `classification` que traen dentro. Los 4xx solo salen cuando el fallo es **anterior** a GraphQL: un JSON mal formado (400) o la autenticación (401).
-
-### El controlador que reutiliza el servicio de la UT5
-
-```java title="funkos/graphql/FunkosGraphQlController.java"
-@Controller
-public class FunkosGraphQlController {
-
-    private final FunkosService servicio;              // ← EL MISMO de REST
-
-    public FunkosGraphQlController(FunkosService servicio) {
-        this.servicio = servicio;
-    }
-
-    @QueryMapping
-    public List<FunkoResponse> funkos(@Argument Optional<String> categoria) {
-        return servicio.buscar(categoria, Optional.empty(), Optional.empty(),
-                               Pageable.unpaged()).getContent();
-    }
-
-    @QueryMapping
-    public FunkoResponse funkoById(@Argument Long id) {
-        return servicio.findById(id);          // lanza FunkoNotFoundException
-    }
-
-    @MutationMapping
-    public FunkoResponse crearFunko(@Argument @Valid FunkoCreateRequest input) {
-        return servicio.save(input);
-    }
-
-    @MutationMapping
-    public Boolean borrarFunko(@Argument Long id) {
-        servicio.deleteById(id);
-        return true;
+    @Test
+    void listaLosTitulos() {
+        when(service.findAll()).thenReturn(List.of(new Libro(1L, "Nada")));
+        tester.document("{ libros { titulo } }")
+              .execute()
+              .path("libros[0].titulo").entity(String.class).isEqualTo("Nada");
     }
 }
 ```
 
-!!! success "Lo importante es lo que NO hay"
-    **Ni una línea de lógica de negocio.** Llama a los mismos métodos de `FunkosService` que el `@RestController`, y las excepciones propias suben igual.
+---
 
-    Cuatro métodos de fontanería más un `@BatchMapping`. **Eso es lo que compraste con las capas en la UT4: el tercer transporte sale casi gratis.**
+## 2.9 Errores frecuentes
 
-    Y al revés: si el servicio lanzara `ResponseStatusException` con un `HttpStatus`, aquí no habría nada que traducir, porque **en GraphQL un código HTTP no significa nada**.
+| Síntoma | Causa | Solución |
+|---|---|---|
+| Al arrancar: `... is not mapped to a data fetcher` (aviso) | Un campo del esquema sin resolutor | Añade el `@QueryMapping`/`@SchemaMapping`, o revisa el nombre |
+| `null` en un campo que existe en Java | El nombre del getter no coincide con el del esquema | Igualar nombres o añadir un `@SchemaMapping` |
+| Error `Variable 'entrada' has an invalid value` | El JSON de entrada no cumple el `input` (falta un `!`) | Revisa tipos y obligatorios |
+| 21 consultas para 20 libros | N+1 | `@BatchMapping` |
+| `INTERNAL_ERROR` para un «no encontrado» | No hay resolutor de excepciones | `DataFetcherExceptionResolverAdapter` |
+| La suscripción no recibe nada | Falta la dependencia de WebSocket o `spring.graphql.websocket.path` | Añadir ambas |
 
-### Apagar el esquema en producción
+---
 
-```properties
-spring.graphql.graphiql.enabled=false              # el playground
-spring.graphql.schema.introspection.enabled=false  # descargar el esquema
-```
+## Comprueba que lo has entendido
 
-La introspección permite a cualquiera **bajarse tu esquema completo**: todos los tipos, todos los campos, todas las mutaciones. Es lo que hace funcionar el playground, y es un mapa regalado para quien busque por dónde entrar.
+1. ¿Qué son el *over-fetching* y el *under-fetching*? Pon un ejemplo de cada uno.
+2. ¿Qué diferencia hay entre `type` e `input` en el esquema?
+3. ¿Qué devuelve el servidor (código HTTP y cuerpo) si pides un libro que no existe?
+4. Una consulta de 50 libros con su autor hace 51 consultas SQL. ¿Cómo se llama el problema y cómo se arregla?
+5. ¿Qué tipo de Java devuelve un `@SubscriptionMapping` y por qué?
+
+??? success "Respuestas"
+    1. *Over*: recibir 15 campos cuando necesitas 2. *Under*: necesitar 20 peticiones más para tener el autor de cada libro.
+    2. `type` describe datos de **salida**; `input`, datos de **entrada** para los argumentos.
+    3. `200`, con `data.libro = null` y un elemento en `errors` (por ejemplo, con `NOT_FOUND`).
+    4. N+1. Con `@BatchMapping`, que carga los autores de todos los libros en una sola consulta.
+    5. Un `Flux`: un flujo de valores en el tiempo, no un único valor.

@@ -205,20 +205,15 @@ nav:
       - Chuleta de Spring · UT4 y UT5 (PDF): ut5/chuleta.md
       - Transparencias · temas 1 y 2: ut5/transparencias.md
   - 2.º trimestre · 80 h:
-    - Proyecto · Pulso de Madrid:
-      - proyecto/index.md
-      - Los seis retos: proyecto/retos.md
-      - Cómo se defiende cada entrega: proyecto/defensa.md
     - UT6 · RA7 · Servicios web:
       - ut6/index.md
-      - 1. WebSockets: ut6/01-websockets.md
-      - 2. GraphQL: ut6/02-graphql.md
-      - 3. CORS y documentación de APIs: ut6/03-documentacion-apis.md
-      - 4. Proyecto · WebSockets: ut6/04-proyecto-websockets.md
-      - 5. Proyecto · GraphQL: ut6/05-proyecto-graphql.md
-      - 6. Proyecto · CORS y OpenAPI: ut6/06-proyecto-openapi.md
+      - "Teoría · 1. WebSockets": ut6/01-websockets.md
+      - "Teoría · 2. GraphQL": ut6/02-graphql.md
+      - "Teoría · 3. WebFlux": ut6/03-webflux.md
+      - "Laboratorios · 4. WebSockets": ut6/04-laboratorios-websockets.md
+      - "Laboratorios · 5. GraphQL": ut6/05-laboratorios-graphql.md
+      - "Laboratorios · 6. WebFlux": ut6/06-laboratorios-webflux.md
       - Examen práctico: ut6/examen.md
-      - Chuleta (PDF): ut6/chuleta.md
     - UT7 · RA4 · Estado, sesiones y seguridad:
       - ut7/index.md
       - 1. El estado en la web: ut7/01-estado-en-la-web.md

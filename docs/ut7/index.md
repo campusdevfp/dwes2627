@@ -9,12 +9,6 @@ Hasta aquí tu API funciona… y **la puede usar cualquiera**. En esta unidad ap
 !!! info "Por qué aquí y no antes"
     La autenticación se entiende cuando ya tienes algo que proteger. Con la API de la UT6 montada, «este endpoint solo para admins» significa algo. Y lo que aprendas aquí se reutiliza en la UT8, cuando el login sea un formulario en vez de un `curl`.
 
-
-!!! reto "Esta unidad se da con el proyecto del trimestre"
-    Desde enero no hay prácticas sueltas: hay **un producto**, [Pulso de Madrid](../proyecto/index.md), que se construye en equipos de tres. Esta unidad son los dos primeros retos: **¿quién está al otro lado?** y **¿sesión o token?**.
-
-    Lee primero **[el proyecto](../proyecto/index.md)** y **[los seis retos](../proyecto/retos.md)**: el calendario de abajo son las sesiones de R1 y R2.
-
 ## Al terminar sabrás hacer
 
 Marca cada casilla cuando puedas hacerlo **sin mirar los apuntes**. Lo que quede sin marcar la semana del examen es exactamente lo que hay que repasar.

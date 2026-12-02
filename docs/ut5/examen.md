@@ -29,7 +29,7 @@
 | **8** | **Servicio** | **El método `buscar(...)` con la base y UN filtro resuelto** | **El CRUD, las reglas y los filtros que faltan** |
 | **9** | **Controlador** | **El `sanear(Pageable)` y el `GET` del listado** | **Los otros cinco endpoints** |
 | **10** | **Manejador de errores** | **Completo y funcionando (5 manejadores)** | **Añadir uno más** |
-| **11** | **Bruno** | `bruno.json`, el entorno y **dos peticiones resueltas** | **Cinco peticiones más** |
+| **11** | **Pruebas** | La colección `examen-ut5.postman_collection.json` con **dos peticiones resueltas** | **Cinco peticiones más** |
 
 !!! warning "El proyecto no compila al abrirlo, y es normal"
     Lo que te dan usa clases que todavía no existen —la entidad principal y los DTOs—, así que verás errores de `cannot find symbol`.
@@ -39,7 +39,7 @@
 !!! info "Lo que NO entra"
     Ni tests de JUnit, ni `@OneToOne`, ni `@ManyToMany`, ni herencia, ni caché, ni transacciones de varias tablas. **Solo `@ManyToOne`**, que es lo de los proyectos.
 
-**Se entrega** comprimido, sin `target/` ni `datos/`, con la carpeta `bruno/` y un `README.md` de diez líneas.
+**Se entrega** comprimido, sin `target/` ni `datos/`, con la colección de pruebas exportada en **JSON (Postman v2.1)** y un `README.md` de diez líneas.
 
 ---
 
@@ -240,101 +240,70 @@ public Page<LibroResponse> buscar(Optional<String> editorial,
 
 ---
 
-## Bruno · te dan dos peticiones resueltas
+## Pruebas · te dan dos peticiones resueltas
+
+Las pruebas van en **un solo fichero JSON**, sin carpetas, con el formato de colección de **Postman v2.1**. Ese fichero se abre igual en **Postman** y en **Bruno**:
+
+| Programa | Abrir la colección | Lanzarla entera | Entregarla |
+|---|---|---|---|
+| **Postman** | *Import* → el fichero `.json` | *Run collection* | *Export* → *Collection v2.1* |
+| **Bruno** | *Import Collection* → *Postman Collection* → el fichero `.json` | *Run* | *Export* → *Postman Collection* |
 
 ```
-bruno/
-├── bruno.json                    ✅ dado
-├── environments/local.bru        ✅ dado
-├── 01-listar.bru                 ✅ dado · ejemplo resuelto
-├── 02-crear.bru                  ✅ dado · ejemplo resuelto
-└── …                             ❌ las cinco que pide tu enunciado
+examen-ut5.postman_collection.json     ✅ dado: variables baseUrl y apiPath, y dos peticiones
+├── 01 Listar paginado                 ✅ ejemplo resuelto
+├── 02 Crear                           ✅ ejemplo resuelto · guarda creadoId
+└── …                                  ❌ las cinco que pide tu enunciado, a continuación
 ```
 
-```
-# bruno/01-listar.bru · DADO como ejemplo
-meta {
-  name: Listar paginado
-  type: http
-  seq: 1
-}
+Cada petición es un objeto de `item`. Las comprobaciones van en su script de `test`:
 
-get {
-  url: {{baseUrl}}{{apiPath}}/libros?page=0&size=3&sort=titulo,asc
-  body: none
-  auth: none
-}
-
-assert {
-  res.status: eq 200
-  res.body.totalElements: gte 1
-}
-
-tests {
-  test("devuelve como mucho 3 elementos", function() {
-    expect(res.getStatus()).to.equal(200);
-    expect(res.getBody().content.length).to.be.at.most(3);
-  });
+```json
+{
+  "name": "01 Listar paginado",
+  "request": {
+    "method": "GET",
+    "url": "{{baseUrl}}{{apiPath}}/libros?page=0&size=3&sort=titulo,asc"
+  },
+  "event": [{ "listen": "test", "script": { "exec": [
+    "pm.test('200', () => pm.response.to.have.status(200));",
+    "pm.test('3 como mucho', () => pm.expect(pm.response.json().content.length).to.be.at.most(3));"
+  ]}}]
 }
 ```
 
-```
-# bruno/02-crear.bru · DADO como ejemplo
-meta {
-  name: Crear
-  type: http
-  seq: 2
-}
-
-post {
-  url: {{baseUrl}}{{apiPath}}/libros
-  body: json
-  auth: none
-}
-
-body:json {
-  {
-    "isbn": "9788437604947",
-    "titulo": "El Jarama",
-    "autor": "Sanchez Ferlosio",
-    "paginas": 320,
-    "precio": 14.90,
-    "editorial": "CATEDRA"
-  }
-}
-
-script:post-response {
-  bru.setVar("creadoId", res.getBody().id);
-}
-
-assert {
-  res.status: eq 201
-}
-
-tests {
-  test("devuelve 201 y la cabecera Location", function() {
-    expect(res.getStatus()).to.equal(201);
-    expect(res.getHeader("location")).to.be.a("string");
-  });
+```json
+{
+  "name": "02 Crear",
+  "request": {
+    "method": "POST",
+    "header": [{ "key": "Content-Type", "value": "application/json" }],
+    "url": "{{baseUrl}}{{apiPath}}/libros",
+    "body": { "mode": "raw", "raw": "{ \"isbn\": \"9788437604947\", \"titulo\": \"El Jarama\", \"autor\": \"Sanchez Ferlosio\", \"paginas\": 320, \"precio\": 14.90, \"editorial\": \"CATEDRA\" }" }
+  },
+  "event": [{ "listen": "test", "script": { "exec": [
+    "pm.test('201', () => pm.response.to.have.status(201));",
+    "pm.test('Location', () => pm.response.to.have.header('Location'));",
+    "pm.collectionVariables.set('creadoId', pm.response.json().id);"
+  ]}}]
 }
 ```
 
 | Para escribir las tuyas | |
 |---|---|
-| Cambiar el verbo | `get` → `post`, `patch`, `delete` |
-| Comprobar el estado | `assert { res.status: eq 409 }` |
-| Mirar algo del cuerpo | `expect(res.getBody().campo)…` dentro de `tests` |
+| Comprobar el estado | `pm.response.to.have.status(409)` |
+| Mirar algo del cuerpo | `pm.expect(pm.response.json().campo).to.eql(valor)` |
+| Que exista un campo | `pm.expect(pm.response.json().campos.paginas).to.exist` |
+| Recorrer un listado | `pm.response.json().content.forEach(x => pm.expect(x.precio).to.be.at.most(20))` |
 | Reutilizar un id | `{{creadoId}}` en la URL |
 
-```bash
-cd bruno && bru run --env local        # con la API levantada
-```
+Lo más cómodo es escribir las peticiones en Postman o en Bruno, y al terminar exportar la colección en JSON.
 
 ## Condiciones
 
 | | |
 |---|---|
-| Documentación permitida | **La [chuleta de Spring](../pdf/chuleta-spring.pdf) impresa** (común a la UT4 y la UT5). Nada más |
+| Documentación permitida | **La [chuleta del examen práctico](../pdf/chuleta-practico.pdf) impresa** (común a la UT4 y la UT5). Nada más |
 | Defensa oral | **No hay** |
 | Nota mínima | **5,0** |
 
@@ -618,17 +587,17 @@ spring.web.resources.add-mappings=false
     2. El repositorio y el CRUD
     3. Las reglas
     4. Los filtros y la paginación del segundo listado
-    5. El manejador y Bruno
+    5. El manejador y las pruebas
 
-## 9 · Las cinco peticiones de Bruno
+## 9 · Las cinco peticiones de la colección
 
-| | Fichero | Qué comprueba |
+| | Nombre de la petición | Qué comprueba |
 |:-:|---|---|
-| 1 | `03-obtener-por-id.bru` | **200**, usando `{{creadoId}}` de la petición 02 |
-| 2 | `04-isbn-repetido.bru` | **409** al crear el mismo ISBN otra vez |
-| 3 | `05-validacion.bru` | **400** con `paginas: 0`, y `campos.paginas` existe |
-| 4 | `06-filtrar.bru` | **200** con `?titulo=…&precioMax=…`, y todos cumplen las dos cosas |
-| 5 | `07-borrado-logico.bru` | **204** al borrar, y después **no aparece** en el listado |
+| 1 | `03 Obtener por id` | **200**, usando `{{creadoId}}` de la petición 02 |
+| 2 | `04 ISBN repetido` | **409** al crear el mismo ISBN otra vez |
+| 3 | `05 Validación` | **400** con `paginas: 0`, y `campos.paginas` existe |
+| 4 | `06 Filtrar` | **200** con `?titulo=…&precioMax=…`, y todos cumplen las dos cosas |
+| 5 | `07 Borrado lógico` | **204** al borrar, y después **no aparece** en el listado |
 
 ---
 
@@ -975,15 +944,15 @@ public interface ProductosRepository
 | 8 | El manejador nuevo en el `GlobalExceptionHandler` | **0,5** |
 | | | **10,0** |
 
-## 9 · Las cinco peticiones de Bruno
+## 9 · Las cinco peticiones de la colección
 
-| | Fichero | Qué comprueba |
+| | Nombre de la petición | Qué comprueba |
 |:-:|---|---|
-| 1 | `03-obtener-por-id.bru` | **200**, usando `{{creadoId}}` |
-| 2 | `04-sku-repetido.bru` | **409** |
-| 3 | `05-validacion.bru` | **400** con `precio: -1`, y `campos.precio` existe |
-| 4 | `06-filtrar-doble.bru` | **200** con `?categoria=…&conStock=true`, y ninguno tiene stock 0 |
-| 5 | `07-proveedor-inactivo.bru` | **409** al dar de alta con un proveedor inactivo |
+| 1 | `03 Obtener por id` | **200**, usando `{{creadoId}}` |
+| 2 | `04 SKU repetido` | **409** |
+| 3 | `05 Validación` | **400** con `precio: -1`, y `campos.precio` existe |
+| 4 | `06 Filtrar doble` | **200** con `?categoria=…&conStock=true`, y ninguno tiene stock 0 |
+| 5 | `07 Proveedor inactivo` | **409** al dar de alta con un proveedor inactivo |
 
 ---
 
@@ -1074,12 +1043,12 @@ public interface ProductosRepository
 | 8.1 | **El manejador nuevo**, con su código de estado y un mensaje útil | **0,35** |
 | 8.2 | Los cinco que venían dados **siguen funcionando** | 0,15 |
 
-## Bloque 9 · Bruno — 0,5 puntos
+## Bloque 9 · Pruebas — 0,5 puntos
 
 | | Se comprueba con | Puntos |
 |---|---|:-:|
-| 9.1 | `bru run --env local` se ejecuta sin errores de sintaxis | 0,15 |
-| 9.2 | **Las cinco peticiones** existen, con su `seq` | 0,2 |
+| 9.1 | El JSON entregado se importa sin errores en Postman o en Bruno | 0,15 |
+| 9.2 | **Las cinco peticiones** existen, con su nombre y en su orden | 0,2 |
 | 9.3 | Cada una comprueba **el estado y algo del cuerpo** | 0,15 |
 
 ## Penalizaciones
@@ -1105,7 +1074,7 @@ public interface ProductosRepository
 | 6 · Criterios | 15 % |
 | 7 · Paginación | 10 % |
 | 8 · Manejador | 5 % |
-| 9 · Bruno | 5 % |
+| 9 · Pruebas | 5 % |
 
 Se aprueba con **5,0**. **No hay bloques eliminatorios**: con la entidad, el CRUD y las reglas bien hechos ya se aprueba, aunque los filtros queden a medias.
 
@@ -1115,7 +1084,7 @@ Se aprueba con **5,0**. **No hay bloques eliminatorios**: con la entidad, el CRU
 2. `./mvnw clean package` y arrancar.
 3. `grep` de `EAGER` y de `ResponseEntity` en servicios.
 4. `show-sql=true` y `?size=20` → contar líneas `Hibernate:`.
-5. `cd bruno && bru run --env local` → bloque 9, y de paso parte del 4 y del 5.
+5. Importar su colección JSON y lanzarla entera (*Run*) → bloque 9, y de paso parte del 4 y del 5.
 6. Las peticiones del CRUD a mano → bloque 4.
 7. Los filtros, sueltos y combinados → bloque 6.
 8. `?sort=inventado`, `?size=99999`, `?page=500` en **todos** los listados → bloque 7.

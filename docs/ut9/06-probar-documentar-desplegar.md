@@ -118,7 +118,7 @@ Cuando el problema es de red o de formato, `curl -v` sigue siendo la herramienta
 
 ## 4. Documentar: lo mínimo aceptable
 
-**La API, con OpenAPI** — ya lo tienes de la UT6. Añade los endpoints nuevos.
+**La API, con OpenAPI** — documenta los endpoints con `springdoc-openapi`.
 
 **El README**, que es lo que se mira primero:
 

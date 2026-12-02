@@ -11,12 +11,6 @@ Aquí tu aplicación se abre al mundo: consume servicios ajenos, ingiere datos p
 !!! info "El hilo de la unidad"
     Una idea recorre las 34 sesiones: **reutilizar es una ventaja enorme y una dependencia peligrosa**. Al terminar, tu aplicación tiene que seguir funcionando —peor, pero funcionando— aunque todas las fuentes externas estén caídas. Eso es lo que separa una integración profesional de una demo de clase.
 
-
-!!! reto "Esta unidad se da con el proyecto del trimestre"
-    Desde enero no hay prácticas sueltas: hay **un producto**, [Pulso de Madrid](../proyecto/index.md), que se construye en equipos de tres. Esta unidad son los dos últimos retos: **«las fuentes mienten y se caen»** y **«¿y esto qué nos dice?»**.
-
-    Lee primero **[el proyecto](../proyecto/index.md)** y **[los seis retos](../proyecto/retos.md)**: el calendario de abajo son las sesiones de R5 y R6.
-
 ## Al terminar sabrás hacer
 
 Marca cada casilla cuando puedas hacerlo **sin mirar los apuntes**. Lo que quede sin marcar la semana del examen es exactamente lo que hay que repasar.

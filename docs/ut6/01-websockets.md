@@ -1,530 +1,346 @@
-# 1. WebSockets
+# 1. WebSockets con Spring Boot
 
-!!! tip "Tip del Examinador"
-    WebSocket es ideal para notificaciones, chat, y datos en tiempo real. HTTP polling es ineficiente para estos casos.
+!!! abstract "En esta página"
+    Qué problema resuelve un WebSocket, cómo se abre la conexión, las dos formas de usarlo en Spring Boot (**WebSocket directo** y **STOMP**) y cómo se avisa a los clientes cuando algo cambia en el servidor. Los [laboratorios](04-laboratorios-websockets.md) lo llevan a código paso a paso.
 
 ---
 
-Un WebSocket es un protocolo de comunicación bidireccional en tiempo real que se establece entre un cliente y un servidor a través de una conexión TCP (Transmission Control Protocol). A diferencia del protocolo HTTP (Hypertext Transfer Protocol), que sigue un modelo de solicitud-respuesta, los WebSockets permiten una comunicación continua y bidireccional entre el cliente y el servidor.
+## 1.1 El problema: HTTP solo habla cuando le preguntan
+
+En HTTP **el cliente pregunta y el servidor responde**. El servidor nunca puede empezar una conversación. Eso sirve para casi todo, pero no para lo que pasa *en tiempo real*: un chat, un marcador deportivo, el aviso de «tu pedido ha salido».
+
+Antes de los WebSockets se resolvía con trucos:
 
 ```mermaid
-graph LR
-    HTTP["HTTP<br/>📤 Petición → Respuesta"]
-    WS["WebSocket<br/>🔄 Bidireccional"]
-
-    subgraph "HTTP vs WebSocket"
-        HTTP
-        WS
-    end
-    
-    HTTP -->|Solicitud| Cliente["Cliente"]
-    Cliente -->|Respuesta| HTTP
-    WS <-->|Tiempo Real| Cliente
-    
+sequenceDiagram
+    autonumber
+    participant C as Cliente
+    participant S as Servidor
+    Note over C,S: Polling: preguntar cada pocos segundos
+    C->>S: GET /mensajes
+    S-->>C: 200 [] (nada nuevo)
+    C->>S: GET /mensajes
+    S-->>C: 200 [] (nada nuevo)
+    C->>S: GET /mensajes
+    S-->>C: 200 [mensaje]
+    Note over C,S: WebSocket: una conexión abierta, habla quien quiera
+    C->>S: GET /ws (Upgrade: websocket)
+    S-->>C: 101 Switching Protocols
+    S-)C: mensaje
+    C-)S: mensaje
+    S-)C: mensaje
 ```
 
-Los WebSockets se utilizan en servicios web para habilitar la comunicación en tiempo real entre el cliente y el servidor. Anteriormente, para lograr una comunicación en tiempo real, se utilizaban técnicas como la "polling" o "long polling", donde el cliente enviaba repetidamente solicitudes al servidor para verificar si había alguna actualización disponible. Esto generaba una carga adicional tanto en el cliente como en el servidor.
+| Técnica | Cómo funciona | Quién puede hablar | Coste | Cuándo usarla |
+|---|---|---|---|---|
+| **Polling** | El cliente repite la petición cada *N* segundos | Solo el cliente | Muchas peticiones vacías | Datos que cambian poco |
+| **Long polling** | El servidor retiene la respuesta hasta que hay algo | Solo el cliente | Una petición abierta por cliente | Compatibilidad con sistemas antiguos |
+| **SSE** (*Server-Sent Events*) | Una respuesta HTTP que no se cierra y va enviando eventos | **Solo el servidor** | Bajo | Notificaciones, *feeds*, progreso (lo verás en [WebFlux](03-webflux.md)) |
+| **WebSocket** | Una conexión TCP abierta en **los dos sentidos** | **Los dos** | Bajo | Chat, juegos, colaboración, paneles en vivo |
 
-!!! warning "Advertencia"
-    Polling es ineficiente: el cliente envía muchas solicitudes vacías. WebSocket mantiene una conexión abierta y solo envía cuando hay datos.
+!!! tip "La regla para elegir"
+    Si **solo el servidor** necesita enviar, basta con **SSE**. Si **los dos** envían en cualquier momento, **WebSocket**.
 
-Con los WebSockets, se establece una conexión persistente entre el cliente y el servidor, lo que permite que los dos extremos se comuniquen de manera eficiente y en tiempo real. Una vez que se establece la conexión WebSocket, tanto el cliente como el servidor pueden enviar mensajes en cualquier momento sin necesidad de esperar una solicitud explícita.
+---
 
-Los WebSockets son ampliamente utilizados en aplicaciones web que requieren actualizaciones en tiempo real, como notificaciones, chats en línea, juegos multijugador, aplicaciones de colaboración en tiempo real y paneles de control en tiempo real. Proporcionan una forma eficiente y escalable de mantener una comunicación bidireccional entre el cliente y el servidor, lo que mejora la experiencia del usuario y permite la implementación de aplicaciones web más interactivas y dinámicas.
+## 1.2 Cómo se abre la conexión: el `101`
 
-!!! tip "Tip del Examinador"
-    Para conectar desde el cliente: `new WebSocket("ws://localhost:3000/ws/v1/productos")`. El prefijo es `ws://` no `http://`.
-
-## 1.1. Instalando y Configurando WebSockets
-
-Para configurar los web socket necesitamos una clase de configuración donde definamos los endpoints de los web sockets y el manejador que se encargará de atenderlos. 
+Un WebSocket **empieza siendo una petición HTTP normal** que pide cambiar de protocolo. Si el servidor acepta, responde **`101 Switching Protocols`** y, a partir de ahí, por esa misma conexión TCP ya no viaja HTTP: viajan **tramas** (*frames*) WebSocket.
 
 ```mermaid
-graph TB
-    Config["@Configuration<br/>⚙️"]
-    HandlerRegistry["WebSocketHandlerRegistry<br/>📋"]
-    Handler["WebSocketHandler<br/>🎮"]
-    Endpoint["/ws/v1/productos<br/>🔌"]
-
-    subgraph "Configuración WebSocket"
-        Config
-        HandlerRegistry
-        Handler
-        Endpoint
-    end
-    
-    Config --> HandlerRegistry
-    HandlerRegistry --> Handler
-    Handler --> Endpoint
-    
+sequenceDiagram
+    participant C as Navegador
+    participant S as Spring Boot
+    C->>S: GET /ws/chat HTTP/1.1<br/>Upgrade: websocket<br/>Connection: Upgrade<br/>Sec-WebSocket-Key: dGhl...
+    S-->>C: HTTP/1.1 101 Switching Protocols<br/>Upgrade: websocket<br/>Sec-WebSocket-Accept: s3pP...
+    Note over C,S: La conexión sigue abierta. Ya no es HTTP.
+    C-)S: trama de texto: "hola"
+    S-)C: trama de texto: "hola a todos"
+    C-)S: trama de cierre
 ```
 
-```java
-@Configuration
-@EnableWebSocket
-public class WebSocketConfig implements WebSocketConfigurer {
-
-    @Value("${api.version}")
-    private String apiVersion;
-
-    // Registra uno por cada tipo de notificación que quieras con su handler y su ruta (endpoint)
-    // Cuidado con la ruta que no se repita
-    // Para conectar con el cliente, el cliente debe hacer una petición de conexión
-    // ws://localhost:3000/ws/v1/productos
-    @Override
-    public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-        registry.addHandler(webSocketProductosHandler(), "/ws/" + apiVersion + "/productos");
-    }
-
-    // Cada uno de los handlers como bean para que cada vez que nos atienda
-    @Bean
-    public WebSocketHandler webSocketRaquetasHandler() {
-        return new WebSocketHandler("Productos");
-    }
-
-}
-```
-
-!!! note "Nota del Profesor"
-    @EnableWebSocket habilita el soporte de WebSocket en Spring. Cada handler puede gestionar un tipo de notificación diferente.
-
-Posteriormente podemos definir ese Handler con los métodos para enviar o recibir mensajes. Se puede aplicar un patrón Observer para transmitir los mensajes a los clientes conectados.
-
-```mermaid
-graph TB
-    subgraph "Patrón Observer en WebSocket"
-        Servidor["Servidor<br/>🚀"]
-        Sesiones["Sesiones<br/>👥 Clientes conectados"]
-        Mensaje["Mensaje<br/>📨"]
-        
-        Servidor -->|Envía| Mensaje
-        Mensaje -->|Broadcast| Sesiones
-    end
-    
-```
-
-```java
-@Slf4j
-public class WebSocketHandler extends TextWebSocketHandler implements SubProtocolCapable, WebSocketSender {
-    private final String entity; // Entidad que se notifica
-
-    // Sesiones de los clientes conectados, para recorrelos y enviarles mensajes (patrón observer)
-    // es concurrente porque puede ser compartida por varios hilos
-    private final Set<WebSocketSession> sessions = new CopyOnWriteArraySet<>();
-
-    public WebSocketHandler(String entity) {
-        this.entity = entity;
-    }
-
-    /**
-     * Cuando se establece la conexión con el servidor
-     *
-     * @param session Sesión del cliente
-     * @throws Exception Error al establecer la conexión
-     */
-    @Override
-    public void afterConnectionEstablished(WebSocketSession session) throws Exception {
-        log.info("Conexión establecida con el servidor");
-        log.info("Sesión: " + session);
-        sessions.add(session);
-        TextMessage message = new TextMessage("Updates Web socket: " + entity + " - Tienda API Spring Boot");
-        log.info("Servidor envía: {}", message);
-        session.sendMessage(message);
-    }
-
-    /**
-     * Cuando se cierra la conexión con el servidor
-     *
-     * @param session Sesión del cliente
-     * @param status  Estado de la conexión
-     * @throws Exception Error al cerrar la conexión
-     */
-    @Override
-    public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
-        log.info("Conexión cerrada con el servidor: " + status);
-        sessions.remove(session);
-    }
-
-    /**
-     * Envía un mensaje a todos los clientes conectados
-     *
-     * @param message Mensaje a enviar
-     * @throws IOException Error al enviar el mensaje
-     */
-    @Override
-    public void sendMessage(String message) throws IOException {
-        log.info("Enviar mensaje de cambios en la entidad: " + entity + " : " + message);
-        // Enviamos el mensaje a todos los clientes conectados
-        for (WebSocketSession session : sessions) {
-            if (session.isOpen()) {
-                log.info("Servidor WS envía: " + message);
-                session.sendMessage(new TextMessage(message));
-            }
-        }
-    }
-
-    /**
-     * Envía mensajes periódicos a los clientes conectados para que sepan que el servidor sigue vivo
-     *
-     * @throws IOException Error al enviar el mensaje
-     */
-    @Scheduled(fixedRate = 1000) // Cada segundo
-    @Override
-    public void sendPeriodicMessages() throws IOException {
-        for (WebSocketSession session : sessions) {
-            if (session.isOpen()) {
-                String broadcast = "server periodic message " + LocalTime.now();
-                log.info("Server sends: " + broadcast);
-                session.sendMessage(new TextMessage(broadcast));
-            }
-        }
-    }
-
-    /**
-     * Maneja los mensajes de texto que le llegan al servidor, en este caso no hacemos nada porque no nos interesa
-     * ya que el servidor no recibe mensajes de los clientes, solo les envía mensajes
-     *
-     * @param session
-     * @param message
-     * @throws Exception
-     */
-    @Override
-    protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
-        // No hago nada con los mensajes que me llegan
-        // Si quisieramos un chat, por ejemplo, aquí lo gestionaríamos,
-        // leeríamos el mensaje y lo enviaríamos a todos los clientes conectados
-        /*
-        String request = message.getPayload();
-        log.info("Server received: " + request);
-        String response = String.format("response from server to '%s'", HtmlUtils.htmlEscape(request));
-        log.info("Server sends: " + response);
-        session.sendMessage(new TextMessage(response));
-        */
-    }
-
-    /**
-     * Maneja los errores de transporte que le llegan al servidor
-     *
-     * @param session   Sesión del cliente
-     * @param exception Excepción que se ha producido
-     * @throws Exception Error al manejar el error
-     */
-    @Override
-    public void handleTransportError(WebSocketSession session, Throwable exception) throws Exception {
-        log.info("Error de transporte con el servidor: " + exception.getMessage());
-    }
-
-    /**
-     * Devuelve los subprotocolos que soporta el servidor
-     *
-     * @return Lista de subprotocolos
-     */
-    @Override
-    public List<String> getSubProtocols() {
-        return List.of("subprotocol.demo.websocket");
-    }
-}
-```
-
-!!! tip "Tip del Examinador"
-    @Scheduled envía mensajes periódicos para mantener la conexión viva y probar que el servidor responde. Útil para debugging.
-
-## 1.2. Implementando envío de notificaciones a clientes
-
-Posteriormente en el servicio donde queramos enviar una notificación, usando nuestro WebSocket podemos hacer lo siguiente:
-
-```mermaid
-graph LR
-    subgraph "Flujo de Notificación"
-        Servicio["Servicio<br/>⚙️"] -->|Detecta cambio| Notificacion["Notificación<br/>📢"]
-        Notificacion -->|JSON| WebSocket["WebSocket<br/>🔌"]
-        WebSocket -->|Broadcast| Clientes["Clientes<br/>👥"]
-    end
-    
-```
-
-```java
- //...
-
-@Override
-@CachePut
-public Producto save(ProductoCreateDto productoCreateDto) {
-    log.info("Guardando producto: " + productoCreateDto);
-    // Buscamos la categoría por su nombre
-    var categoria = categoriaService.findByNombre(productoCreateDto.getCategoria());
-    // Creamos el producto nuevo con los datos que nos vienen del dto, podríamos usar el mapper
-    // Lo guardamos en el repositorio
-    var productoSaved = productosRepository.save(productosMapper.toProduct(productoCreateDto, categoria));
-    // Enviamos la notificación a los clientes ws
-    onChange(Notificacion.Tipo.CREATE, productoSaved);
-    // Devolvemos el producto guardado
-    return productoSaved;
-}
-
-//...
-
-void onChange(Notificacion.Tipo tipo, Producto data) {
-    log.debug("Servicio de productos onChange con tipo: " + tipo + " y datos: " + data);
-
-    if (webSocketService == null) {
-        log.warn("No se ha podido enviar la notificación a los clientes ws, no se ha encontrado el servicio");
-        webSocketService = this.webSocketConfig.webSocketRaquetasHandler();
-    }
-
-    try {
-        Notificacion<ProductoNotificationDto> notificacion = new Notificacion<>(
-                "PRODUCTOS",
-                tipo,
-                productoNotificationMapper.toProductNotificationDto(data),
-                LocalDateTime.now().toString()
-        );
-
-        String json = mapper.writeValueAsString((notificacion));
-
-        log.info("Enviando mensaje a los clientes ws");
-        // Enviamos el mensaje a los clientes ws con un hilo, si hay muchos clientes, puede tardar
-        // no bloqueamos el hilo principal que atiende las peticiones http
-        Thread senderThread = new Thread(() -> {
-            try {
-                webSocketService.sendMessage(json);
-            } catch (Exception e) {
-                log.error("Error al enviar el mensaje a través del servicio WebSocket", e);
-            }
-        });
-        senderThread.start();
-    } catch (JsonProcessingException e) {
-        log.error("Error al convertir la notificación a JSON", e);
-    }
-}
-```
-
-!!! warning "Advertencia"
-    Enviar notificaciones en un hilo separado (Thread) evita bloquear las peticiones HTTP principales. ¡No lo hagas en el hilo principal!
-
-!!! note "Nota del Profesor"
-    Usar un hilo separado es importante para no afectar al rendimiento de la API. Las notificaciones son "best effort", no críticas.
-
-## Casos especiales
-
-Los sitios donde esto se rompe, y qué hacer.
-
-### WebSocket, *polling* o SSE
-
-Tienes que avisar al cliente de cambios en el servidor. ¿Qué eliges en cada caso?
-
-(a) un panel de stock que cambia cada pocos segundos · (b) un chat · (c) el progreso de un informe que tarda 2 minutos · (d) el precio de unas acciones
-
-| | Qué usar | Por qué |
+| Cabecera | Quién la envía | Para qué |
 |---|---|---|
-| (a) Panel de stock | **WebSocket** o SSE | Muchos cambios, muchos clientes |
-| (b) Chat | **WebSocket** | Hace falta **bidireccional** |
-| (c) Progreso de un informe | **SSE** | Solo servidor → cliente, y acaba |
-| (d) Precio de acciones | **WebSocket** | Alta frecuencia |
+| `Upgrade: websocket` | Cliente y servidor | Pide (y confirma) el cambio de protocolo |
+| `Connection: Upgrade` | Cliente y servidor | Indica que la conexión se va a reutilizar para otro protocolo |
+| `Sec-WebSocket-Key` | Cliente | Un valor aleatorio |
+| `Sec-WebSocket-Accept` | Servidor | La clave transformada: demuestra que el servidor entiende WebSocket |
+| `Sec-WebSocket-Protocol` | Opcional | Subprotocolo acordado, por ejemplo `v12.stomp` |
 
-| | Dirección | Reconexión automática | Complejidad |
-|---|---|:-:|---|
-| *Polling* | Cliente pregunta | — | Mínima, y muy ineficiente |
-| **SSE** | Solo servidor → cliente | **Sí, el navegador** | Baja |
-| **WebSocket** | Bidireccional | No: la haces tú | Media |
+Las URL usan **`ws://`** (sin cifrar) o **`wss://`** (con TLS, el equivalente a `https://`).
 
-**SSE está infravalorado**: para notificaciones de servidor a cliente (que es el 80 % de los casos) es más simple, va sobre HTTP normal y el navegador reconecta solo. WebSocket solo hace falta cuando el cliente **también** tiene que mandar.
+!!! note "Míralo en el navegador"
+    Herramientas de desarrollo → **Red** → filtro **WS**. Verás la petición con su `101` y, en la pestaña **Mensajes**, cada trama que entra y sale.
 
-### El `101`
+---
 
-¿Qué significa `HTTP/1.1 101 Switching Protocols`?
+## 1.3 Dos formas de usar WebSockets en Spring Boot
 
-Que el servidor acepta **cambiar de protocolo** en esa misma conexión TCP: deja de ser HTTP petición-respuesta y pasa a ser un canal WebSocket abierto en los dos sentidos.
+Spring ofrece dos niveles. Los dos usan la dependencia **`spring-boot-starter-websocket`**.
 
-Dos consecuencias prácticas:
+```mermaid
+flowchart TB
+    subgraph A["Nivel 1 · WebSocket directo"]
+        direction LR
+        C1[Cliente] -- texto libre --> H[WebSocketHandler<br/>tu clase]
+        H -- texto libre --> C1
+    end
+    subgraph B["Nivel 2 · STOMP sobre WebSocket"]
+        direction LR
+        C2[Cliente STOMP] -- "SEND /app/chat" --> M["@MessageMapping<br/>tu controlador"]
+        M --> BR[(Broker<br/>/topic, /queue)]
+        BR -- "MESSAGE /topic/sala" --> C2
+    end
+```
 
-1. **Va por el puerto 80 o 443**, así que atraviesa cortafuegos y *proxies* como tráfico web normal.
-2. **La conexión no se cierra**, así que el servidor mantiene recursos por cada cliente conectado. Diez mil conexiones abiertas son diez mil sesiones en memoria.
+| | **WebSocket directo** | **STOMP sobre WebSocket** |
+|---|---|---|
+| Qué escribes | Una clase que extiende `TextWebSocketHandler` | Un `@Controller` con `@MessageMapping` |
+| Formato del mensaje | El que tú decidas (texto, JSON…) | Tramas STOMP: comando, cabeceras y cuerpo |
+| Destinos y salas | Los gestionas tú, a mano | El *broker* los gestiona: `/topic/...`, `/queue/...` |
+| Enviar desde cualquier clase | Guardas las sesiones y recorres la lista | `SimpMessagingTemplate.convertAndSend(destino, objeto)` |
+| Conversión JSON | Manual (`ObjectMapper`) | Automática |
+| Cuándo | Algo sencillo: eco, avisos, un solo canal | Varias salas, suscripciones, mensajes a un usuario |
 
-Es el único código `1xx` que vas a ver en tu vida.
+### Nivel 1 · WebSocket directo
 
-### La lista de sesiones
+Tres piezas: el **handler**, que recibe los eventos de la conexión; el **registro de sesiones**, y la **configuración**, que lo publica en una URL.
 
 ```java
-private final List<WebSocketSession> sesiones = new ArrayList<>();
-```
-
-¿Qué está mal?
-
-**`ArrayList` no es seguro con varios hilos**, y aquí hay varios garantizados: cada conexión entra por un hilo distinto, y el *broadcast* recorre la lista mientras alguien se conecta o se desconecta.
-
-Resultado: `ConcurrentModificationException` (el de la [UT2, E18](../ut2/ejercicios.md)) o, peor, corrupción silenciosa.
-
-```java
-private final Set<WebSocketSession> sesiones = new CopyOnWriteArraySet<>();
-```
-
-`CopyOnWriteArraySet` copia el array en cada escritura, así que recorrerlo es seguro siempre. Para pocas escrituras y muchas lecturas —que es exactamente este caso— es la elección correcta.
-
-Y hay que **quitar la sesión al cerrarse**:
-
-```java
-@Override
-public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
-    sesiones.remove(session);
-}
-```
-
-Sin eso, la lista crece para siempre y cada *broadcast* intenta escribir en sesiones muertas.
-
-### Enviar a una sesión cerrada
-
-```java
-for (var s : sesiones) {
-    s.sendMessage(new TextMessage(json));
-}
-```
-
-Un cliente ha cerrado el navegador. ¿Qué pasa?
-
-```
-java.lang.IllegalStateException: The WebSocket session has been closed
-```
-
-Y lo peor: la excepción **corta el bucle**, así que los clientes que vienen después en la lista **no reciben nada**. Un cliente desconectado deja sin notificación a todos los demás.
-
-```java
-for (var s : sesiones) {
-    try {
-        if (s.isOpen()) s.sendMessage(new TextMessage(json));
-        else sesiones.remove(s);
-    } catch (IOException e) {
-        log.warn("No se pudo notificar a {}: {}", s.getId(), e.getMessage());
-        sesiones.remove(s);
-    }
-}
-```
-
-**Comprobar `isOpen()` no basta**: entre la comprobación y el envío, la conexión puede caerse. Hace falta el `try` también.
-
-### Notificar antes de confirmar
-
-```java
-@Transactional
-public FunkoResponse save(FunkoCreateRequest r) {
-    var guardado = repositorio.save(mapper.toModel(r));
-    notificador.notificar("CREATE", guardado);
-    return mapper.toResponse(guardado);
-}
-```
-
-Si algo falla **después** del `notificar` pero antes de confirmar, el `rollback` deshace el `INSERT` y **el mensaje ya está enviado**. Los clientes conectados ven un funko que no existe en la base de datos.
-
-Y al revés también pasa: notificar fuera de la transacción puede mandar datos de una entidad que aún no es visible para otras conexiones.
-
-```java
-public record FunkoCreadoEvent(FunkoResponse funko) {}
-
-// en el servicio
-eventos.publishEvent(new FunkoCreadoEvent(mapper.toResponse(guardado)));
-
-// en el notificador
-@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-public void alCrear(FunkoCreadoEvent e) {
-    notificar("CREATE", e.funko());
-}
-```
-
-`AFTER_COMMIT` significa exactamente lo que dice: **se ejecuta solo si la transacción se ha confirmado**.
-
-Y hay un segundo motivo para los eventos: el servicio deja de conocer al notificador. En la [UT2](../ut2/03-poo-en-java.md) eso era una interfaz inyectada; aquí es un evento, y el acoplamiento es aún menor.
-
-### El notificador completo
-
-Escribe el `WebSocketHandler` y el notificador que se usa desde el servicio.
-
-```java title="websockets/FunkosWebSocketHandler.java"
 @Component
-public class FunkosWebSocketHandler extends TextWebSocketHandler {
+public class ChatHandler extends TextWebSocketHandler {
 
-    private static final Logger log = LoggerFactory.getLogger(FunkosWebSocketHandler.class);
-    private final Set<WebSocketSession> sesiones = new CopyOnWriteArraySet<>();
+    private final Set<WebSocketSession> sesiones = ConcurrentHashMap.newKeySet();
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
         sesiones.add(session);
-        log.info("Conectado {} · total: {}", session.getId(), sesiones.size());
+    }
+
+    @Override
+    protected void handleTextMessage(WebSocketSession session, TextMessage message) throws IOException {
+        for (WebSocketSession s : sesiones) {
+            if (s.isOpen()) s.sendMessage(message);          // reenvía a todos
+        }
     }
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         sesiones.remove(session);
-        log.info("Desconectado {} · total: {}", session.getId(), sesiones.size());
-    }
-
-    @Override
-    public void handleTransportError(WebSocketSession session, Throwable e) {
-        log.warn("Error de transporte en {}: {}", session.getId(), e.getMessage());
-        sesiones.remove(session);
-    }
-
-    /** Manda el mensaje a todos los conectados, sin que uno roto afecte al resto. */
-    public void enviarATodos(String mensaje) {
-        for (var s : sesiones) {
-            try {
-                if (s.isOpen()) s.sendMessage(new TextMessage(mensaje));
-                else sesiones.remove(s);
-            } catch (IOException e) {
-                log.warn("No se pudo enviar a {}: {}", s.getId(), e.getMessage());
-                sesiones.remove(s);
-            }
-        }
     }
 }
 ```
 
-```java title="config/WebSocketConfig.java"
+```java
 @Configuration
 @EnableWebSocket
 public class WebSocketConfig implements WebSocketConfigurer {
 
-    private final FunkosWebSocketHandler handler;
+    private final ChatHandler chatHandler;
 
-    public WebSocketConfig(FunkosWebSocketHandler handler) { this.handler = handler; }
+    public WebSocketConfig(ChatHandler chatHandler) { this.chatHandler = chatHandler; }
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-        registry.addHandler(handler, "/ws/v1/funkos")
-                .setAllowedOrigins("http://localhost:5173");   // CORS, tema 3
+        registry.addHandler(chatHandler, "/ws/chat").setAllowedOrigins("*");
     }
 }
 ```
 
-```java title="websockets/FunkosNotificador.java"
-@Component
-public class FunkosNotificador {
+El ciclo de vida de una sesión:
 
-    private final FunkosWebSocketHandler handler;
-    private final ObjectMapper mapper;
+```mermaid
+stateDiagram-v2
+    [*] --> Abierta: afterConnectionEstablished
+    Abierta --> Abierta: handleTextMessage
+    Abierta --> Error: handleTransportError
+    Error --> Cerrada
+    Abierta --> Cerrada: afterConnectionClosed
+    Cerrada --> [*]
+```
 
-    public FunkosNotificador(FunkosWebSocketHandler handler, ObjectMapper mapper) {
-        this.handler = handler;
-        this.mapper = mapper;
+!!! danger "Varias conexiones a la vez: concurrencia"
+    Cada cliente conectado es un hilo distinto entrando en el **mismo** `handler`. Dos consecuencias:
+
+    1. **La colección de sesiones tiene que ser concurrente**: `ConcurrentHashMap.newKeySet()` o `CopyOnWriteArraySet`. Con un `HashSet` normal, tarde o temprano salta `ConcurrentModificationException`.
+    2. **`session.sendMessage()` no admite dos envíos a la vez sobre la misma sesión.** Si varios hilos pueden escribir en la misma sesión, envuélvela: `new ConcurrentWebSocketSessionDecorator(session, 5000, 64 * 1024)`.
+
+### Nivel 2 · STOMP
+
+**STOMP** (*Simple Text Oriented Messaging Protocol*) es un protocolo de mensajería muy simple que viaja **dentro** del WebSocket. Añade lo que el WebSocket directo no tiene: **destinos**, **suscripciones** y un **broker** que reparte los mensajes.
+
+```mermaid
+sequenceDiagram
+    participant A as Cliente A
+    participant S as Spring (broker simple)
+    participant B as Cliente B
+    A->>S: CONNECT
+    B->>S: CONNECT
+    B->>S: SUBSCRIBE /topic/sala.1
+    A->>S: SEND /app/sala.1 {"texto":"hola"}
+    Note over S: @MessageMapping("/sala.{id}")<br/>@SendTo("/topic/sala.{id}")
+    S-->>B: MESSAGE /topic/sala.1 {"autor":"A","texto":"hola"}
+```
+
+| Prefijo | Quién lo usa | Significado |
+|---|---|---|
+| `/app/...` | El cliente al **enviar** | Va a un método `@MessageMapping` de tu controlador |
+| `/topic/...` | El cliente al **suscribirse** | Difusión: le llega a **todos** los suscritos |
+| `/queue/...` | El cliente al **suscribirse** | Mensajes punto a punto (por convenio) |
+| `/user/...` | El servidor al enviar a **un usuario** | `convertAndSendToUser(usuario, "/queue/avisos", …)` |
+
+```java
+@Configuration
+@EnableWebSocketMessageBroker
+public class StompConfig implements WebSocketMessageBrokerConfigurer {
+
+    @Override
+    public void registerStompEndpoints(StompEndpointRegistry registry) {
+        registry.addEndpoint("/ws").setAllowedOriginPatterns("*");   // donde se conecta el cliente
     }
+
+    @Override
+    public void configureMessageBroker(MessageBrokerRegistry registry) {
+        registry.setApplicationDestinationPrefixes("/app");            // SEND del cliente
+        registry.enableSimpleBroker("/topic", "/queue");               // broker en memoria
+    }
+}
+```
+
+```java
+@Controller
+public class SalaController {
+
+    @MessageMapping("/sala.{id}")          // el cliente envía a /app/sala.{id}
+    @SendTo("/topic/sala.{id}")            // la respuesta va a los suscritos
+    public Mensaje enviar(@DestinationVariable String id, Mensaje entrada) {
+        return new Mensaje(entrada.autor(), entrada.texto(), Instant.now());
+    }
+}
+```
+
+`Mensaje` es un `record`: Spring lo convierte a JSON y desde JSON solo.
+
+---
+
+## 1.4 Avisar a los clientes cuando algo cambia en el servidor
+
+El caso más útil en una API: **una petición REST cambia un dato y todos los clientes conectados se enteran al momento**. Hay una trampa de diseño: si el servicio llama directamente al WebSocket, el servicio queda **atado a un transporte**. La solución es publicar un **evento**.
+
+```mermaid
+flowchart LR
+    REST["POST /api/v1/pedidos"] --> SVC["PedidoService<br/>save() + publishEvent()"]
+    SVC --> DB[(Base de datos)]
+    SVC -. "PedidoCreado (evento)" .-> L["Notificador<br/>@TransactionalEventListener<br/>AFTER_COMMIT"]
+    L --> T["SimpMessagingTemplate"]
+    T --> C1[Cliente 1]
+    T --> C2[Cliente 2]
+```
+
+```java
+@Service
+public class PedidoService {
+    private final PedidoRepository repo;
+    private final ApplicationEventPublisher eventos;
+    // constructor...
+
+    @Transactional
+    public PedidoResponse crear(PedidoRequest req) {
+        Pedido p = repo.save(new Pedido(req.cliente(), req.total()));
+        eventos.publishEvent(new PedidoCreado(p.getId(), p.getCliente(), p.getTotal()));
+        return PedidoResponse.of(p);
+    }
+}
+```
+
+```java
+@Component
+public class NotificadorPedidos {
+    private final SimpMessagingTemplate stomp;
+    // constructor...
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void alCambiar(FunkoCambiadoEvent evento) throws JsonProcessingException {
-        handler.enviarATodos(mapper.writeValueAsString(
-                new Notificacion("FUNKO", evento.tipo(), evento.funko(),
-                                 LocalDateTime.now().toString())));
+    public void alCrear(PedidoCreado e) {
+        stomp.convertAndSend("/topic/pedidos", e);
     }
-
-    public record Notificacion(String entidad, String tipo,
-                               FunkoResponse datos, String fecha) {}
 }
 ```
 
-```html title="Para probarlo, en la consola del navegador"
-const ws = new WebSocket("ws://localhost:8080/ws/v1/funkos");
-ws.onmessage = e => console.log(JSON.parse(e.data));
+!!! tip "¿Por qué `AFTER_COMMIT`?"
+    Si se avisara **antes** de confirmar la transacción y luego fallara, los clientes recibirían un pedido **que no existe**. Con `AFTER_COMMIT`, el aviso solo sale si el dato ya está guardado.
+
+!!! success "El criterio de reutilización (RA7)"
+    El servicio **no sabe** que existe un WebSocket: solo publica un evento. Mañana puedes cambiar WebSocket por SSE o por una suscripción GraphQL **sin tocar el servicio**. Eso es un servicio web reutilizable.
+
+---
+
+## 1.5 El cliente
+
+### WebSocket directo, en JavaScript del navegador
+
+```html
+<script>
+  const ws = new WebSocket("ws://localhost:8080/ws/chat");
+  ws.onopen    = () => console.log("conectado");
+  ws.onmessage = (e) => console.log("llega:", e.data);
+  ws.onclose   = () => console.log("cerrado");
+  function enviar(texto) { ws.send(texto); }
+</script>
 ```
 
-**Tres cosas que hacen que esto sea correcto y no solo funcional:**
+### STOMP, con la librería `@stomp/stompjs`
 
-1. **`setAllowedOrigins`.** Sin él, cualquier página de internet puede abrir un WebSocket contra tu servidor. Los WebSockets **no están sujetos a la política del mismo origen** del navegador, así que esta línea es la única protección.
-2. **`@TransactionalEventListener(AFTER_COMMIT)`.** No se notifica nada que no esté confirmado.
-3. **Se manda el `FunkoResponse`, no la entidad.** Es el DTO de la UT4: ni expone campos de más ni arrastra relaciones perezosas (que aquí serían un `LazyInitializationException` **dentro** del notificador, fuera de toda transacción).
+```html
+<script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7/bundles/stomp.umd.min.js"></script>
+<script>
+  const cliente = new StompJs.Client({ brokerURL: "ws://localhost:8080/ws" });
+  cliente.onConnect = () => {
+    cliente.subscribe("/topic/sala.1", m => console.log(JSON.parse(m.body)));
+    cliente.publish({ destination: "/app/sala.1", body: JSON.stringify({ autor: "Ana", texto: "hola" }) });
+  };
+  cliente.activate();
+</script>
+```
+
+Una página HTML en `src/main/resources/static/` se sirve sola en `http://localhost:8080/`.
+
+---
+
+## 1.6 Cómo se prueba
+
+| Herramienta | Para qué |
+|---|---|
+| **Navegador** (página en `static/`) | Ver los mensajes llegar; abrir dos pestañas para simular dos usuarios |
+| **Postman** → *New* → *WebSocket* | Conectar a `ws://localhost:8080/ws/chat` y enviar texto a mano |
+| **`websocat`** (consola) | `websocat ws://localhost:8080/ws/chat` |
+| **Tests JUnit** | `StandardWebSocketClient` (directo) o `WebSocketStompClient` (STOMP) contra `@SpringBootTest(webEnvironment = RANDOM_PORT)` |
+
+---
+
+## 1.7 Errores frecuentes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| `404` al conectar | La URL del cliente no coincide con la registrada | Comprueba `addHandler(..., "/ws/chat")` o `addEndpoint("/ws")` |
+| `403` al conectar desde otra página | Origen no permitido | `setAllowedOrigins(...)` o `setAllowedOriginPatterns("*")` en desarrollo |
+| `ConcurrentModificationException` | Colección de sesiones no concurrente | `ConcurrentHashMap.newKeySet()` |
+| `IllegalStateException: TEXT_PARTIAL_WRITING` | Dos hilos escriben en la misma sesión | `ConcurrentWebSocketSessionDecorator` |
+| Llegan mensajes de pedidos que no existen | Se avisa antes del *commit* | `@TransactionalEventListener(phase = AFTER_COMMIT)` |
+| STOMP no entrega nada | El cliente envía a `/topic` en vez de a `/app`, o se suscribe a otro destino | `SEND /app/...` → `@MessageMapping`; suscribirse a `/topic/...` |
+
+---
+
+## Comprueba que lo has entendido
+
+1. ¿Qué código de estado devuelve el servidor al aceptar un WebSocket y qué viaja después por esa conexión?
+2. Un panel solo necesita recibir la temperatura cada segundo. ¿WebSocket o SSE? ¿Por qué?
+3. ¿Qué diferencia hay entre enviar a `/app/sala.1` y suscribirse a `/topic/sala.1`?
+4. ¿Por qué el servicio publica un evento en vez de llamar a `SimpMessagingTemplate`?
+5. ¿Qué pasaría si el notificador escuchara con `@EventListener` normal y la transacción fallara después?
+
+??? success "Respuestas"
+    1. `101 Switching Protocols`. Después viajan tramas WebSocket, no HTTP.
+    2. SSE: solo envía el servidor. WebSocket sería válido, pero innecesario.
+    3. `/app/...` es el destino al que **envía** el cliente y lo atiende un `@MessageMapping`; `/topic/...` es donde se **suscribe** para recibir lo que reparte el broker.
+    4. Para que el servicio no dependa del transporte: es reutilizable desde REST, WebSocket, GraphQL o un test.
+    5. Los clientes recibirían el aviso de un cambio que se ha deshecho (*rollback*).

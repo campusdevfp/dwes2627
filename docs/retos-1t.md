@@ -1,18 +1,16 @@
 # Los retos del 1.er trimestre
 
-En enero el curso se organiza en [un proyecto por sprints](proyecto/index.md). Antes de eso, en UT1–UT3, **no**: sería un error. No se puede construir un producto con un lenguaje que todavía no se domina, y perderíamos en montaje las semanas que hacen falta para llegar a Spring con base.
-
-Lo que sí hay desde el primer día es **la misma forma de pensar, en pequeño**.
+En UT1–UT3 cada sesión empieza con **una pregunta, en pequeño**.
 
 !!! reto "Qué es un micro-reto"
     Cada sesión abre con **una pregunta incómoda de 25 minutos**, no con un tema. Trabajas en pareja, entregas algo concreto y se pone en común. Después —y solo después— se explica lo que hacía falta.
 
-    | | Micro-reto (UT1–UT3) | Reto de sprint (UT7–UT9) |
-    |---|---|---|
-    | **Dura** | 25 min | 2 semanas |
-    | **Se hace** | En pareja | En equipo de tres |
-    | **Entrega** | Una respuesta, un `curl`, un fichero | Un producto que funciona |
-    | **Lo resuelve** | Un ejercicio de la batería | Decisiones de diseño vuestras |
+    | | Micro-reto (UT1–UT3) |
+    |---|---|
+    | **Dura** | 25 min |
+    | **Se hace** | En pareja |
+    | **Entrega** | Una respuesta, un `curl`, un fichero |
+    | **Lo resuelve** | Un ejercicio de la batería |
 
 La diferencia importante: en el micro-reto **la solución existe y está en la batería**. No se te pide inventar arquitectura, se te pide **descubrir el problema antes de que te den la respuesta**. Eso es lo que hace que la respuesta se quede.
 
@@ -113,17 +111,15 @@ Además de los micro-retos, cada unidad tiene **un reto de dos sesiones** que se
     **Se entrega:** el proyecto y **tres preguntas de test** escritas por vosotros sobre los errores que cometisteis.
 
 !!! info "Y desde la UT4 ya cambia"
-    UT4, UT5 y UT6 trabajan con **proyectos paso a paso** que se construyen en clase y la **página de examen práctico** de cada unidad: enunciados del formato exacto del examen con su rúbrica: [UT4](ut4/examen.md) · [UT5](ut5/examen.md) · [UT6](ut6/examen.md). Es el escalón entre esto y el proyecto de enero.
+    UT4 y UT5 trabajan con **proyectos paso a paso** (la UT6, con **laboratorios paso a paso**) que se construyen en clase y la **página de examen práctico** de cada unidad: enunciados del formato exacto del examen con su rúbrica: [UT4](ut4/examen.md) · [UT5](ut5/examen.md) · [UT6](ut6/examen.md).
 
 ---
 
 ## Resumen
 
-| | UT1–UT3 | UT4–UT5 | UT6–UT9 |
+| | UT1–UT3 | UT4–UT5 | UT6 |
 |---|---|---|---|
-| **Formato** | Micro-retos de 25 min + 1 reto largo | Reto con tests por unidad | Proyecto en sprints |
-| **Agrupación** | Parejas | Parejas o individual | Equipos de tres |
-| **Sabes que acabaste cuando** | Lo has puesto en común | Los tests están en verde | La demo funciona |
+| **Formato** | Micro-retos de 25 min + 1 reto largo | Reto con tests por unidad | Teoría práctica + laboratorios paso a paso |
+| **Agrupación** | Parejas | Parejas o individual | Parejas o individual |
+| **Sabes que acabaste cuando** | Lo has puesto en común | Los tests están en verde | El laboratorio funciona y pasa sus comprobaciones |
 | **Examen** | Test | Práctico | Práctico |
-
-La progresión es deliberada: **de la pregunta corta al producto**. Nadie monta una plataforma en enero si en septiembre no se ha acostumbrado a que le pregunten primero y le expliquen después.

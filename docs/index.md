@@ -90,8 +90,8 @@ Los **nueve resultados de aprendizaje** no se imparten en el orden en que los nu
     **UT5 · RA6 · Spring Data con JPA y SQL** — 4 temas
     : 1. Spring Data con JPA y SQL · 2. Resultados avanzados · 3. Referencia de JPA y validaciones · **4. Dos proyectos paso a paso** (los dos de la UT4, migrados a JPA)
 
-    **UT6 · RA7 · Servicios web** — 6 temas
-    : 1. WebSockets · 2. GraphQL · 3. CORS y documentación de APIs · **4. Proyecto · WebSockets** · **5. Proyecto · GraphQL** · **6. Proyecto · CORS y OpenAPI**
+    **UT6 · RA7 · Servicios web** — 3 temas y 3 bloques de laboratorios
+    : 1. WebSockets · 2. GraphQL · 3. WebFlux · **4. Laboratorios de WebSockets** · **5. Laboratorios de GraphQL** · **6. Laboratorios de WebFlux**
 
 ??? note "2.º trimestre — desplegar para ver los temas"
 
@@ -225,11 +225,9 @@ Un RA aprobado **no se pierde**: lo que apruebas en noviembre sigue aprobado en 
 
 **Se pregunta antes de explicar.** En UT1, UT2 y UT3 cada sesión abre con un **micro-reto de 25 minutos**: una pregunta incómoda que se trabaja en pareja *antes* de que nadie explique nada. Es incómodo a propósito y no se evalúa. Están todos listados en **[Cómo se trabaja el 1.er trimestre](retos-1t.md)**.
 
-### En enero cambia la forma de trabajar
+### En el 2.º trimestre
 
-El primer trimestre va de **aprender piezas**. El segundo va de **usarlas**: las tres unidades que quedan se dan construyendo **un solo producto en equipos de tres**, por retos y con una demo cada viernes. El aula deja de organizarse por temas y pasa a organizarse por **sprints de dos semanas**.
-
-No cambia lo importante: se sigue leyendo antes de clase, los tests siguen siendo el corrector y **el examen práctico de cada unidad sigue siendo el 100 % de su nota** — solo que ahora sale del proyecto. Lo tienes explicado en **[el proyecto del 2.º trimestre](proyecto/index.md)**.
+Se sigue trabajando por unidades, con la misma forma de trabajar: se lee antes de clase, los tests siguen siendo el corrector y **el examen práctico de cada unidad sigue siendo el 100 % de su nota**. La UT6 se da con **teoría práctica y laboratorios paso a paso**.
 
 ---
 
@@ -285,12 +283,11 @@ Sale bien aunque estés navegando en modo oscuro: la hoja de impresión fuerza f
 
 ## 9. Las chuletas de examen, en PDF
 
-Los exámenes prácticos de **UT4, UT5 y UT6** se hacen **con su chuleta impresa**, y es la única documentación permitida. La UT4 y la UT5 comparten **una sola chuleta de Spring Boot**.
+Los exámenes prácticos de **UT4 y UT5** se hacen **con su chuleta impresa**, y es la única documentación permitida. Las dos comparten **una sola chuleta de Spring Boot**. La **UT6 no tiene chuleta**: su examen se hace con la documentación oficial de Spring.
 
 | | Unidad | Descarga |
 |:-:|---|---|
-| **UT4 y UT5** | Spring Boot: capas, REST, JDBC, JPA y Java (colecciones y streams) · **una sola chuleta** | [:material-file-pdf-box: chuleta-spring.pdf](pdf/chuleta-spring.pdf) |
-| **RA7** | WebSockets, GraphQL y documentación | [:material-file-pdf-box: chuleta-ut6.pdf](pdf/chuleta-ut6.pdf) |
+| **UT4 y UT5** | Spring Boot: capas, REST, JDBC, JPA y Java (colecciones y streams) · **una sola chuleta** | [:material-file-pdf-box: chuleta-practico.pdf](pdf/chuleta-practico.pdf) (examen) · [chuleta-spring.pdf](pdf/chuleta-spring.pdf) (estudio) |
 
 Cada una son tres o cuatro caras e incluye, al final, **los errores que más caen en el examen** de esa unidad.
 

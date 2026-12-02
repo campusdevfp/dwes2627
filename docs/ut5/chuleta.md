@@ -1,7 +1,7 @@
 # Chuleta de Spring Boot · UT4 y UT5
 
 !!! tip ":material-file-pdf-box: Una sola chuleta para los dos exámenes"
-    **[:material-download: chuleta-spring.pdf](../pdf/chuleta-spring.pdf)** — lista para imprimir. Es la **única documentación permitida** en los exámenes prácticos de la UT4 y la UT5.
+    **[:material-download: chuleta-practico.pdf](../pdf/chuleta-practico.pdf)** — la que se entrega **impresa en el examen práctico** (10 páginas, solo sintaxis). Esta página es la versión ampliada, para estudiar: [chuleta-spring.pdf](../pdf/chuleta-spring.pdf).
 
     La lista completa de anotaciones de JPA está en [3. Referencia](03-referencias.md).
 

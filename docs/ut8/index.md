@@ -11,12 +11,6 @@ Llevas todo el curso devolviendo JSON. Se lee estupendamente con Bruno y no lo e
 
     Al terminar tendrás la misma aplicación con dos entradas: `/api/v1/productos` para programas y `/productos` para personas. Que es exactamente como está montada cualquier aplicación real.
 
-
-!!! reto "Esta unidad se da con el proyecto del trimestre"
-    Desde enero no hay prácticas sueltas: hay **un producto**, [Pulso de Madrid](../proyecto/index.md), que se construye en equipos de tres. Esta unidad son los retos **«esto no lo entiende nadie»** y **«que lo use alguien que no seáis vosotros»**.
-
-    Lee primero **[el proyecto](../proyecto/index.md)** y **[los seis retos](../proyecto/retos.md)**: el calendario de abajo son las sesiones de R3 y R4.
-
 ## Al terminar sabrás hacer
 
 Marca cada casilla cuando puedas hacerlo **sin mirar los apuntes**. Lo que quede sin marcar la semana del examen es exactamente lo que hay que repasar.
