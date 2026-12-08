@@ -1,7 +1,7 @@
 # 2. GraphQL con Spring Boot
 
 !!! abstract "En esta página"
-    Qué es GraphQL y en qué se diferencia de REST, cómo se escribe un **esquema**, los tres tipos de operación (**query**, **mutation** y **subscription**), cómo los resuelve **Spring for GraphQL**, y el problema más importante de GraphQL: el **N+1**. Los [laboratorios](05-laboratorios-graphql.md) lo llevan a código paso a paso.
+    Qué es GraphQL y en qué se diferencia de REST, cómo se escribe un **esquema**, los tres tipos de operación (**query**, **mutation** y **subscription**), cómo los resuelve **Spring for GraphQL**, y el problema más importante de GraphQL: el **N+1**. Los [laboratorios](04-laboratorios-graphql.md) lo llevan a código paso a paso.
 
 ---
 
@@ -354,7 +354,7 @@ public class ErroresGraphQl extends DataFetcherExceptionResolverAdapter {
 
 ## 2.7 Suscripciones
 
-Una suscripción devuelve un **`Flux`**: un flujo de valores en el tiempo (lo verás a fondo en [WebFlux](03-webflux.md)). La pieza que conecta «alguien crea un libro» con «los suscritos se enteran» es un **`Sinks.Many`**, una especie de altavoz:
+Una suscripción devuelve un **`Flux`**: un flujo de valores en el tiempo (de la librería Reactor, que Spring incluye). La pieza que conecta «alguien crea un libro» con «los suscritos se enteran» es un **`Sinks.Many`**, una especie de altavoz:
 
 ```mermaid
 flowchart LR
@@ -367,7 +367,7 @@ flowchart LR
 ```java
 @Component
 public class AltavozLibros {
-    private final Sinks.Many<Libro> sink = Sinks.many().multicast().onBackpressureBuffer();
+    private final Sinks.Many<Libro> sink = Sinks.many().multicast().directBestEffort();
     public void emitir(Libro libro) { sink.tryEmitNext(libro); }
     public Flux<Libro> flujo() { return sink.asFlux(); }
 }
@@ -386,27 +386,12 @@ Las suscripciones viajan por **WebSocket** (protocolo `graphql-transport-ws`) en
 
 | Herramienta | Para qué |
 |---|---|
-| **GraphiQL** (`/graphiql`) | Escribir consultas con autocompletado y ver el esquema |
+| **GraphiQL** (`/graphiql`) | Escribir consultas con autocompletado, ver el esquema (*Docs*) y probar **suscripciones** |
+| **Bruno** → *New Request* → *GraphQL* | Guardar las consultas y mutaciones en una colección, con sus variables, y repetirlas cuando quieras |
 | **`curl`** | `curl -X POST localhost:8080/graphql -H 'Content-Type: application/json' -d '{"query":"{ libros { titulo } }"}'` |
-| **Postman** → *New* → *GraphQL* | Lee el esquema y autocompleta |
-| **`@GraphQlTest` + `GraphQlTester`** | Test del controlador, sin servidor |
-| **`@SpringBootTest` + `HttpGraphQlTester`** | Test de extremo a extremo |
+| **Consola** con `spring.jpa.show-sql=true` | Contar las consultas SQL de cada petición GraphQL (el N+1) |
 
-```java
-@GraphQlTest(LibroGraphQlController.class)
-class LibroGraphQlControllerTest {
-    @Autowired GraphQlTester tester;
-    @MockitoBean LibroService service;
-
-    @Test
-    void listaLosTitulos() {
-        when(service.findAll()).thenReturn(List.of(new Libro(1L, "Nada")));
-        tester.document("{ libros { titulo } }")
-              .execute()
-              .path("libros[0].titulo").entity(String.class).isEqualTo("Nada");
-    }
-}
-```
+Una petición GraphQL de Bruno tiene la URL `{{baseUrl}}/graphql`, la operación en la pestaña *Query* y las variables, en JSON, en *Variables*. Bruno no abre suscripciones: déjalas escuchando en GraphiQL y lanza las mutaciones desde Bruno.
 
 ---
 

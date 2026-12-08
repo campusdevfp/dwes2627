@@ -132,7 +132,7 @@ UT4P8          VERDE    5/5
 | **UT3** · Datos y ficheros | `ut3-datos-base` | CSV, JSON, colecciones, repositorio |
 | **UT4** · Capas | `ut4-capas-base` | Capas, DI, DTO, validación, errores |
 | **UT5** · JPA | `ut5-jpa-base` | Entidades, relaciones, consultas, transacciones |
-| **UT6** · Servicios web | `ut6-api-base` | WebSockets, GraphQL y WebFlux |
+| **UT6** · Servicios web | `ut6-api-base` | WebSockets y GraphQL |
 | **UT7** · Seguridad | `ut7-seguridad-base` | Sesión, cookies, autenticación, roles |
 | **UT8** · Thymeleaf | `ut8-vistas-base` | Plantillas, fragmentos, formularios |
 | **UT9** · Híbridas | `ut9-integracion-base` | APIs externas, ingesta, analítica |

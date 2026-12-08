@@ -90,8 +90,8 @@ Los **nueve resultados de aprendizaje** no se imparten en el orden en que los nu
     **UT5 · RA6 · Spring Data con JPA y SQL** — 4 temas
     : 1. Spring Data con JPA y SQL · 2. Resultados avanzados · 3. Referencia de JPA y validaciones · **4. Dos proyectos paso a paso** (los dos de la UT4, migrados a JPA)
 
-    **UT6 · RA7 · Servicios web** — 3 temas y 3 bloques de laboratorios
-    : 1. WebSockets · 2. GraphQL · 3. WebFlux · **4. Laboratorios de WebSockets** · **5. Laboratorios de GraphQL** · **6. Laboratorios de WebFlux**
+    **UT6 · RA7 · Servicios web** — 2 temas y 2 bloques de laboratorios
+    : 1. WebSockets · 2. GraphQL · **3. Laboratorios de WebSockets** · **4. Laboratorios de GraphQL**
 
 ??? note "2.º trimestre — desplegar para ver los temas"
 

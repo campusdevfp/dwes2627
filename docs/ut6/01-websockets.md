@@ -1,7 +1,7 @@
 # 1. WebSockets con Spring Boot
 
 !!! abstract "En esta página"
-    Qué problema resuelve un WebSocket, cómo se abre la conexión, las dos formas de usarlo en Spring Boot (**WebSocket directo** y **STOMP**) y cómo se avisa a los clientes cuando algo cambia en el servidor. Los [laboratorios](04-laboratorios-websockets.md) lo llevan a código paso a paso.
+    Qué problema resuelve un WebSocket, cómo se abre la conexión, las dos formas de usarlo en Spring Boot (**WebSocket directo** y **STOMP**) y cómo se avisa a los clientes cuando algo cambia en el servidor. Los [laboratorios](03-laboratorios-websockets.md) lo llevan a código paso a paso.
 
 ---
 
@@ -35,7 +35,7 @@ sequenceDiagram
 |---|---|---|---|---|
 | **Polling** | El cliente repite la petición cada *N* segundos | Solo el cliente | Muchas peticiones vacías | Datos que cambian poco |
 | **Long polling** | El servidor retiene la respuesta hasta que hay algo | Solo el cliente | Una petición abierta por cliente | Compatibilidad con sistemas antiguos |
-| **SSE** (*Server-Sent Events*) | Una respuesta HTTP que no se cierra y va enviando eventos | **Solo el servidor** | Bajo | Notificaciones, *feeds*, progreso (lo verás en [WebFlux](03-webflux.md)) |
+| **SSE** (*Server-Sent Events*) | Una respuesta HTTP que no se cierra y va enviando eventos | **Solo el servidor** | Bajo | Notificaciones, *feeds*, progreso |
 | **WebSocket** | Una conexión TCP abierta en **los dos sentidos** | **Los dos** | Bajo | Chat, juegos, colaboración, paneles en vivo |
 
 !!! tip "La regla para elegir"
@@ -313,7 +313,8 @@ Una página HTML en `src/main/resources/static/` se sirve sola en `http://localh
 | **Navegador** (página en `static/`) | Ver los mensajes llegar; abrir dos pestañas para simular dos usuarios |
 | **Postman** → *New* → *WebSocket* | Conectar a `ws://localhost:8080/ws/chat` y enviar texto a mano |
 | **`websocat`** (consola) | `websocat ws://localhost:8080/ws/chat` |
-| **Tests JUnit** | `StandardWebSocketClient` (directo) o `WebSocketStompClient` (STOMP) contra `@SpringBootTest(webEnvironment = RANDOM_PORT)` |
+| **Bruno** | Lanzar las peticiones **REST** que provocan avisos y ver cómo llegan a las páginas abiertas |
+| **Herramientas de desarrollo** → *Red* → *WS* | Ver el `101` y cada trama que entra y sale |
 
 ---
 
@@ -342,5 +343,5 @@ Una página HTML en `src/main/resources/static/` se sirve sola en `http://localh
     1. `101 Switching Protocols`. Después viajan tramas WebSocket, no HTTP.
     2. SSE: solo envía el servidor. WebSocket sería válido, pero innecesario.
     3. `/app/...` es el destino al que **envía** el cliente y lo atiende un `@MessageMapping`; `/topic/...` es donde se **suscribe** para recibir lo que reparte el broker.
-    4. Para que el servicio no dependa del transporte: es reutilizable desde REST, WebSocket, GraphQL o un test.
+    4. Para que el servicio no dependa del transporte: es reutilizable desde REST, WebSocket, GraphQL o cualquier otro cliente.
     5. Los clientes recibirían el aviso de un cambio que se ha deshecho (*rollback*).

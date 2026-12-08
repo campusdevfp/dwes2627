@@ -209,11 +209,8 @@ nav:
       - ut6/index.md
       - "Teoría · 1. WebSockets": ut6/01-websockets.md
       - "Teoría · 2. GraphQL": ut6/02-graphql.md
-      - "Teoría · 3. WebFlux": ut6/03-webflux.md
-      - "Laboratorios · 4. WebSockets": ut6/04-laboratorios-websockets.md
-      - "Laboratorios · 5. GraphQL": ut6/05-laboratorios-graphql.md
-      - "Laboratorios · 6. WebFlux": ut6/06-laboratorios-webflux.md
-      - Examen práctico: ut6/examen.md
+      - "Laboratorios · 3. WebSockets": ut6/03-laboratorios-websockets.md
+      - "Laboratorios · 4. GraphQL": ut6/04-laboratorios-graphql.md
     - UT7 · RA4 · Estado, sesiones y seguridad:
       - ut7/index.md
       - 1. El estado en la web: ut7/01-estado-en-la-web.md

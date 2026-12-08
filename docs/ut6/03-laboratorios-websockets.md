@@ -1,16 +1,19 @@
-# 4. Laboratorios de WebSockets
+# 3. Laboratorios de WebSockets
 
 !!! abstract "Cómo trabajar estos laboratorios"
     Cada laboratorio es un **proyecto nuevo**. Créalo en [start.spring.io](https://start.spring.io) con **Maven**, **Java 21**, **Spring Boot 3.5.x**, grupo `es.dwes` y las dependencias que indique. Sigue los pasos **en orden** y no pases al siguiente hasta que la comprobación del paso funcione.
 
     Antes de empezar, repasa la [teoría de WebSockets](01-websockets.md).
 
+!!! info "Cómo se prueban"
+    La parte de **tiempo real** se prueba con las páginas HTML de cada laboratorio, abiertas en **varias pestañas** y con las herramientas de desarrollo del navegador (**Red → WS**). Cada laboratorio tiene, además, unos endpoints **REST** que se prueban con **Bruno**: así ves cómo una petición HTTP normal acaba llegando a los clientes conectados por WebSocket.
+
 | Lab | Nivel | Tiempo | Qué se practica |
 |---|:-:|:-:|---|
 | [W1 · Eco](#w1-eco) | :material-signal-cellular-1: Sencillo | 45 min | `TextWebSocketHandler`, registro, cliente en el navegador |
 | [W2 · Chat con difusión](#w2-chat-con-difusion) | :material-signal-cellular-1: Sencillo | 1 h | Varias sesiones a la vez, difusión, JSON, concurrencia |
 | [W3 · Chat por salas con STOMP](#w3-chat-por-salas-con-stomp) | :material-signal-cellular-2: Complicado | 1 h 30 | STOMP, `@MessageMapping`, destinos variables, historial |
-| [W4 · Avisos en vivo de una API REST](#w4-avisos-en-vivo-de-una-api-rest) | :material-signal-cellular-2: Complicado | 2 h | Eventos, `AFTER_COMMIT`, `SimpMessagingTemplate`, test de integración |
+| [W4 · Avisos en vivo de una API REST](#w4-avisos-en-vivo-de-una-api-rest) | :material-signal-cellular-2: Complicado | 2 h | Eventos, `AFTER_COMMIT`, `SimpMessagingTemplate`, panel en vivo |
 | [WP1 · Marcador en directo](#wp1-marcador-en-directo) | :material-signal-cellular-3: Propuesto | 2 h | Todo lo anterior, sin guía |
 | [WP2 · Votación en directo](#wp2-votacion-en-directo) | :material-signal-cellular-3: Propuesto | 2 h | Todo lo anterior, sin guía |
 
@@ -84,7 +87,7 @@ public class WebSocketConfig implements WebSocketConfigurer {
 }
 ```
 
-**Comprueba:** arranca la aplicación. En Postman, *New → WebSocket*, conecta a `ws://localhost:8080/ws/eco` y envía `hola`. Tiene que aparecer `eco: hola`.
+**Comprueba:** arranca la aplicación. Con un cliente WebSocket (por ejemplo, Postman: *New → WebSocket*), conecta a `ws://localhost:8080/ws/eco` y envía `hola`. Tiene que aparecer `eco: hola`.
 
 ### Paso 3 · Un cliente en el navegador
 
@@ -127,11 +130,47 @@ String respuesta = texto.equals("/hora")
 session.sendMessage(new TextMessage(respuesta));
 ```
 
+### Paso 5 · Un endpoint REST para ver el estado
+
+Cuenta los clientes conectados y los mensajes recibidos. Como varios clientes escriben a la vez, usa contadores **atómicos** en el *handler*:
+
+```java
+private final AtomicInteger conectados = new AtomicInteger();
+private final AtomicLong mensajes = new AtomicLong();
+
+// afterConnectionEstablished → conectados.incrementAndGet();
+// handleTextMessage          → mensajes.incrementAndGet();
+// afterConnectionClosed      → conectados.decrementAndGet();
+
+public int conectados() { return conectados.get(); }
+public long mensajes()  { return mensajes.get(); }
+```
+
+```java
+@RestController
+public class EstadoController {
+
+    private final EcoHandler eco;
+
+    public EstadoController(EcoHandler eco) { this.eco = eco; }
+
+    @GetMapping("/api/estado")
+    public Map<String, Number> estado() {
+        return Map.of("conectados", eco.conectados(), "mensajes", eco.mensajes());
+    }
+}
+```
+
+`EcoHandler` es un `@Component`: Spring inyecta **la misma instancia** en la configuración del WebSocket y en el controlador REST.
+
+**Pruébalo con Bruno:** abre dos pestañas de la página, envía unos mensajes y lanza `GET {{baseUrl}}/api/estado`. Cierra una pestaña y repítelo.
+
 !!! success "Comprobaciones del W1"
-    - [ ] Postman y el navegador reciben `Conectado. Escribe algo.` al conectar.
+    - [ ] El cliente WebSocket y el navegador reciben `Conectado. Escribe algo.` al conectar.
     - [ ] Cada mensaje vuelve con `eco: `.
     - [ ] `/hora` devuelve la hora.
     - [ ] En **Red → WS** se ve el `101 Switching Protocols`.
+    - [ ] `GET /api/estado` cuenta bien los conectados y los mensajes.
 
 ---
 
@@ -274,11 +313,50 @@ Igual que en el W1, registrando `ChatHandler` en **`/ws/chat`**.
 
 Haz que un mensaje vacío o de más de 200 caracteres **no se difunda**, y que solo quien lo envió reciba un aviso de tipo `SISTEMA` explicando por qué.
 
+### Paso 7 · REST: quién está y avisos del sistema
+
+Añade al *handler* un método que devuelva los nombres conectados (`nombres()`) y haz público `difundir(...)`. Después, un controlador REST que use el mismo *handler*:
+
+```java
+@RestController
+@RequestMapping("/api/chat")
+public class ChatRestController {
+
+    private final ChatHandler chat;
+
+    public ChatRestController(ChatHandler chat) { this.chat = chat; }
+
+    @GetMapping("/conectados")
+    public Map<String, Object> conectados() {
+        List<String> nombres = chat.nombres();
+        return Map.of("total", nombres.size(), "nombres", nombres);
+    }
+
+    @PostMapping("/aviso")
+    public Map<String, Object> aviso(@RequestBody Map<String, String> cuerpo) throws IOException {
+        String texto = cuerpo.get("texto");
+        if (texto == null || texto.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El texto es obligatorio");
+        chat.difundir(MensajeChat.sistema(texto));
+        return Map.of("texto", texto, "destinatarios", chat.nombres().size());
+    }
+}
+```
+
+**Pruébalo con Bruno**, con tres pestañas de chat abiertas:
+
+| Petición | Qué tiene que pasar |
+|---|---|
+| `GET {{baseUrl}}/api/chat/conectados` | `total: 3` y los tres nombres |
+| `POST {{baseUrl}}/api/chat/aviso` con `{"texto": "La clase acaba en 5 minutos"}` | Las tres pestañas ven el aviso en gris |
+| `POST {{baseUrl}}/api/chat/aviso` con `{"texto": ""}` | `400` y nadie recibe nada |
+
 !!! success "Comprobaciones del W2"
     - [ ] Tres pestañas a la vez se ven entre sí, con nombre y hora.
     - [ ] Al entrar y al salir llega un aviso con el número de conectados.
     - [ ] Los mensajes vacíos o demasiado largos no se difunden.
     - [ ] Si recargas una pestaña muchas veces seguidas no aparece ninguna excepción en la consola.
+    - [ ] Un aviso enviado por REST llega a todas las pestañas.
 
 ---
 
@@ -465,17 +543,53 @@ public String error(IllegalArgumentException e) { return e.getMessage(); }
 
 Habilita `/queue` en el broker (`enableSimpleBroker("/topic", "/queue")`) y suscríbete en la página a `/user/queue/errores` para mostrar el error.
 
+### Paso 6 · REST: historial y anuncios
+
+`SimpMessagingTemplate` permite enviar a un destino STOMP **desde cualquier clase**, por ejemplo desde un controlador REST:
+
+```java
+@RestController
+@RequestMapping("/api/salas")
+public class SalaRestController {
+
+    private final HistorialService historial;
+    private final SimpMessagingTemplate stomp;
+
+    public SalaRestController(HistorialService historial, SimpMessagingTemplate stomp) {
+        this.historial = historial;
+        this.stomp = stomp;
+    }
+
+    @GetMapping("/{sala}/historial")
+    public List<Mensaje> historial(@PathVariable String sala) { return historial.ultimos(sala); }
+
+    @PostMapping("/{sala}/anuncio")
+    public Mensaje anuncio(@PathVariable String sala, @RequestBody Map<String, String> cuerpo) {
+        String texto = cuerpo.get("texto");
+        if (texto == null || texto.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El texto es obligatorio");
+        Mensaje m = new Mensaje(sala, "sistema", texto, Instant.now());
+        historial.guardar(m);
+        stomp.convertAndSend("/topic/sala." + sala, m);
+        return m;
+    }
+}
+```
+
+**Pruébalo con Bruno:** con pestañas en `java` y en `spring`, lanza `POST {{baseUrl}}/api/salas/java/anuncio` con `{"texto": "Hoy vemos STOMP"}`: solo lo ven las de `java`. Después, `GET {{baseUrl}}/api/salas/java/historial` devuelve el anuncio junto a los mensajes.
+
 !!! success "Comprobaciones del W3"
     - [ ] Los mensajes de una sala no llegan a otra.
     - [ ] Al entrar en una sala aparecen sus últimos mensajes (como mucho 20).
     - [ ] Un mensaje vacío solo produce un error **en la pestaña que lo envió**.
     - [ ] En **Red → WS → Mensajes** se ven las tramas `CONNECT`, `SUBSCRIBE`, `SEND` y `MESSAGE`.
+    - [ ] Un anuncio enviado por REST llega solo a su sala y queda en el historial.
 
 ---
 
 ## W4 · Avisos en vivo de una API REST
 
-**Objetivo:** una API REST de pedidos donde **cada alta o cambio de estado se avisa al momento** a un panel, **sin que el servicio sepa nada del WebSocket**. Con un test de integración que lo demuestra.
+**Objetivo:** una API REST de pedidos donde **cada alta o cambio de estado se avisa al momento** a un panel, **sin que el servicio sepa nada del WebSocket**.
 
 **Dependencias:** *Spring Web*, *WebSocket*, *Spring Data JPA*, *H2 Database*, *Validation*. **Artefacto:** `pedidos`.
 
@@ -492,7 +606,6 @@ flowchart LR
 
 ```java
 @Entity
-@Getter @Setter @NoArgsConstructor           // o escribe los getters/setters
 public class Pedido {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -501,7 +614,10 @@ public class Pedido {
     @Enumerated(EnumType.STRING)
     private Estado estado = Estado.RECIBIDO;
 
+    protected Pedido() {}                                   // lo necesita JPA
     public Pedido(String cliente, BigDecimal total) { this.cliente = cliente; this.total = total; }
+
+    // getters de todos los campos y setEstado(...)
 }
 
 public enum Estado { RECIBIDO, PREPARANDO, ENVIADO, ENTREGADO }
@@ -514,8 +630,8 @@ public record PedidoResponse(Long id, String cliente, BigDecimal total, Estado e
 }
 ```
 
-!!! note "Sin Lombok"
-    Si no añadiste Lombok en start.spring.io, genera los getters, setters y el constructor vacío con el IDE (*Alt+Insert*).
+!!! tip "Getters con el IDE"
+    En IntelliJ, *Alt+Insert → Getter* genera los getters de golpe.
 
 ### Paso 2 · Las excepciones y el evento
 
@@ -527,7 +643,9 @@ public class PedidoNotFoundException extends RuntimeException {
 
 @ResponseStatus(HttpStatus.CONFLICT)
 public class TransicionInvalidaException extends RuntimeException {
-    public TransicionInvalidaException(Estado nuevo) { super("Un pedido no puede volver a " + nuevo); }
+    public TransicionInvalidaException(Estado actual, Estado nuevo) {
+        super("Un pedido " + actual + " no puede pasar a " + nuevo);
+    }
 }
 ```
 
@@ -565,7 +683,7 @@ public class PedidoService {
         Pedido p = repo.findById(id)
                 .orElseThrow(() -> new PedidoNotFoundException(id));
         if (nuevo.ordinal() <= p.getEstado().ordinal())
-            throw new TransicionInvalidaException(nuevo);
+            throw new TransicionInvalidaException(p.getEstado(), nuevo);
         p.setEstado(nuevo);
         eventos.publishEvent(PedidoEvento.cambiado(p));
         return PedidoResponse.of(p);
@@ -577,7 +695,7 @@ public class PedidoService {
 ```
 
 !!! note "El servicio no sabe de HTTP"
-    Lanza excepciones **suyas**; el código HTTP lo pone la anotación `@ResponseStatus` de cada excepción. Así el mismo servicio sirve para REST, WebSocket o un test.
+    Lanza excepciones **suyas**; el código HTTP lo pone la anotación `@ResponseStatus` de cada excepción. Así el mismo servicio sirve para REST, para WebSocket o para cualquier otro cliente.
 
 ### Paso 4 · El controlador REST
 
@@ -602,7 +720,7 @@ public class PedidoController {
 }
 ```
 
-**Comprueba:** `curl -i -X POST localhost:8080/api/v1/pedidos -H 'Content-Type: application/json' -d '{"cliente":"Ana","total":25.5}'` devuelve `201`.
+**Comprueba con Bruno:** `POST {{baseUrl}}/api/v1/pedidos` con `{"cliente": "Ana", "total": 25.5}` devuelve `201`, y `GET {{baseUrl}}/api/v1/pedidos` lo lista.
 
 ### Paso 5 · STOMP y el notificador
 
@@ -652,114 +770,247 @@ public class NotificadorPedidos {
 </html>
 ```
 
-**Comprueba:** con el panel abierto, crea pedidos y cambia estados con `curl` o Postman: la tabla se actualiza sin recargar. Prueba a cambiar un pedido a un estado anterior: `409` y **ningún aviso** en el panel.
+**Comprueba:** con el panel abierto, crea un pedido con Bruno: aparece en la tabla sin recargar.
 
-### Paso 7 · El test de integración
+### Paso 7 · Pruébalo con Bruno
 
-```java
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class AvisosPedidosTest {
+Abre el panel en **dos pestañas** y lanza estas peticiones en orden, mirando el panel después de cada una:
 
-    @LocalServerPort int puerto;
-    @Autowired TestRestTemplate rest;
+| # | Petición | Respuesta | En el panel |
+|:-:|---|:-:|---|
+| 1 | `POST /api/v1/pedidos` · `{"cliente": "Ana", "total": 25.50}` | `201` | Aparece la fila de Ana |
+| 2 | `POST /api/v1/pedidos` · `{"cliente": "Luis", "total": 99.90}` | `201` | Aparece la fila de Luis |
+| 3 | `POST /api/v1/pedidos` · `{"cliente": "", "total": 0}` | `400` | **Nada** |
+| 4 | `PATCH /api/v1/pedidos/1/estado?valor=PREPARANDO` | `200` | El pedido 1 cambia de estado |
+| 5 | `PATCH /api/v1/pedidos/1/estado?valor=ENVIADO` | `200` | Cambia otra vez |
+| 6 | `PATCH /api/v1/pedidos/1/estado?valor=RECIBIDO` | `409` | **Nada** |
+| 7 | `PATCH /api/v1/pedidos/99/estado?valor=ENVIADO` | `404` | **Nada** |
 
-    @Test
-    void alCrearUnPedidoLlegaElAvisoPorWebSocket() throws Exception {
-        WebSocketStompClient stomp = new WebSocketStompClient(new StandardWebSocketClient());
-        MappingJackson2MessageConverter conversor = new MappingJackson2MessageConverter();
-        conversor.getObjectMapper().findAndRegisterModules();
-        stomp.setMessageConverter(conversor);
-
-        BlockingQueue<PedidoEvento> recibidos = new LinkedBlockingQueue<>();
-        StompSession sesion = stomp.connectAsync("ws://localhost:" + puerto + "/ws",
-                new StompSessionHandlerAdapter() {}).get(5, TimeUnit.SECONDS);
-
-        sesion.subscribe("/topic/pedidos", new StompFrameHandler() {
-            @Override public Type getPayloadType(StompHeaders h) { return PedidoEvento.class; }
-            @Override public void handleFrame(StompHeaders h, Object payload) { recibidos.add((PedidoEvento) payload); }
-        });
-        Thread.sleep(300);                                   // margen para que la suscripción llegue al broker
-
-        rest.postForEntity("/api/v1/pedidos", new PedidoRequest("Ana", new BigDecimal("25.50")), String.class);
-
-        PedidoEvento aviso = recibidos.poll(5, TimeUnit.SECONDS);
-        assertThat(aviso).isNotNull();
-        assertThat(aviso.tipo()).isEqualTo("CREADO");
-        assertThat(aviso.cliente()).isEqualTo("Ana");
-    }
-}
-```
-
-Añade un segundo test: un `PATCH` que acaba en `409` **no** debe producir aviso (`recibidos.poll(1, SECONDS)` devuelve `null`).
+Las peticiones 3, 6 y 7 fallan **dentro** de la transacción o antes de ella, así que el evento nunca llega a confirmarse y `AFTER_COMMIT` no avisa.
 
 ### Paso 8 · El criterio de reutilización
 
-```bash
-grep -rn "Simp\|WebSocket\|stomp\|ResponseEntity\|HttpStatus" src/main/java/es/dwes/pedidos/PedidoService.java
-```
-
-Tiene que **no devolver nada**: el servicio solo conoce el repositorio y `ApplicationEventPublisher`.
+Abre `PedidoService` y revisa sus `import`: solo deben aparecer el repositorio, `ApplicationEventPublisher`, `@Service`, `@Transactional` y tus clases. **Ni** `SimpMessagingTemplate`, **ni** `WebSocket`, **ni** `ResponseEntity`, **ni** `HttpStatus`. Si mañana hay que avisar también por correo, se añade otro `@TransactionalEventListener` y el servicio no cambia.
 
 !!! success "Comprobaciones del W4"
     - [ ] El panel se actualiza solo al crear y al cambiar de estado.
-    - [ ] Un cambio que falla (`404` o `409`) no produce aviso.
-    - [ ] El test de integración pasa.
-    - [ ] El servicio no menciona nada de WebSocket.
+    - [ ] Las dos pestañas del panel se actualizan a la vez.
+    - [ ] Una petición que falla (`400`, `404` o `409`) no produce aviso.
+    - [ ] El servicio no menciona nada de WebSocket ni de HTTP.
 
 ---
 
 ## WP1 · Marcador en directo
 
-:material-signal-cellular-3: **Propuesto · sin guía.** Mismo nivel que el W4.
+:material-signal-cellular-3: **Propuesto · sin guía.** Mismo nivel que el W4. **Artefacto:** `marcador`. **Dependencias:** *Spring Web*, *WebSocket*, *Spring Data JPA*, *H2 Database*, *Validation*.
 
-Un club quiere mostrar en una pantalla el marcador de los partidos que se están jugando.
+### El encargo
 
-**Requisitos**
+Un club deportivo tiene una pantalla en la cafetería con los partidos que se están jugando. Un empleado apunta los goles desde una aplicación (que para nosotros es **REST**) y la pantalla tiene que actualizarse **sola**, sin recargar. Además, el club quiere que cualquiera pueda abrir en el móvil la página de **un** partido y seguir solo ese.
 
-1. API REST `/api/v1/partidos`: crear un partido (`local`, `visitante`), listar, y `POST /{id}/goles` con el equipo que marca (`LOCAL` o `VISITANTE`). Un partido `FINALIZADO` no admite goles (`409`).
-2. `POST /{id}/finalizar` cierra el partido.
-3. Cada gol y cada final se avisa por STOMP en `/topic/partidos` y en `/topic/partidos.{id}`, **solo después del *commit***.
-4. Un reloj: cada partido en juego emite su minuto (`/topic/partidos.{id}.minuto`) **cada 5 segundos**, que equivalen a un minuto de partido, con `@Scheduled`. Al llegar al minuto 90 se finaliza solo.
-5. Una página «pantalla» con todos los partidos y otra «partido» que se suscribe a uno solo.
-6. El servicio no conoce el WebSocket.
-7. Un test de integración que comprueba que, al marcar un gol, llega el aviso con el marcador actualizado.
+El tiempo de los partidos está **simulado**: cada **5 segundos reales** pasa **1 minuto** de partido. Al llegar al **minuto 90**, el partido termina solo.
 
-**Criterios de aceptación**
+```mermaid
+flowchart LR
+    E["Empleado<br/>(Bruno)"] -- "POST /api/v1/partidos/{id}/goles" --> S[PartidoService]
+    R["Reloj<br/>@Scheduled cada 5 s"] -- "avanzarMinuto()" --> S
+    S -. "PartidoEvento" .-> N["Notificador<br/>AFTER_COMMIT"]
+    N -- "/topic/partidos" --> P1["Pantalla de la cafetería"]
+    N -- "/topic/partidos.{id}" --> P2["Móvil: un partido"]
+```
+
+### El modelo
+
+**`Partido`** (entidad JPA):
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | `Long` | Generado |
+| `local`, `visitante` | `String` | Obligatorios, no vacíos |
+| `golesLocal`, `golesVisitante` | `int` | Empiezan en 0 |
+| `minuto` | `int` | Empieza en 0 |
+| `estado` | `EstadoPartido` | `EN_JUEGO` al crearlo; `FINALIZADO` al terminar |
+
+Además: `enum Equipo { LOCAL, VISITANTE }`.
+
+### La API REST
+
+| Método y ruta | Cuerpo / parámetros | Respuesta | Errores |
+|---|---|---|---|
+| `GET /api/v1/partidos` | — | `200` con la lista | — |
+| `GET /api/v1/partidos/{id}` | — | `200` con el partido | `404` si no existe |
+| `POST /api/v1/partidos` | `{"local": "Real Madrid", "visitante": "Atlético"}` | `201` con el partido | `400` si falta un equipo |
+| `POST /api/v1/partidos/{id}/goles?equipo=LOCAL` | `equipo` = `LOCAL` o `VISITANTE` | `200` con el partido | `404`; `409` si está finalizado |
+| `POST /api/v1/partidos/{id}/finalizar` | — | `200` con el partido | `404`; `409` si ya estaba finalizado |
+
+Ejemplo de respuesta:
+
+```json
+{ "id": 1, "local": "Real Madrid", "visitante": "Atlético",
+  "golesLocal": 2, "golesVisitante": 1, "minuto": 37, "estado": "EN_JUEGO" }
+```
+
+### Los avisos por STOMP
+
+Endpoint `/ws`; *broker* simple en `/topic`. Cada vez que **algo cambia** en un partido se envía un `PartidoEvento` con el tipo y el partido completo:
+
+```json
+{ "tipo": "GOL",
+  "partido": { "id": 1, "local": "Real Madrid", "visitante": "Atlético",
+               "golesLocal": 2, "golesVisitante": 1, "minuto": 37, "estado": "EN_JUEGO" } }
+```
+
+| Tipo | Cuándo |
+|---|---|
+| `CREADO` | Se crea un partido |
+| `GOL` | Se marca un gol |
+| `MINUTO` | El reloj avanza un minuto |
+| `FINAL` | Se finaliza a mano o al llegar al minuto 90 |
+
+| Destino | Quién se suscribe | Qué recibe |
+|---|---|---|
+| `/topic/partidos` | La pantalla de la cafetería | Los eventos de **todos** los partidos |
+| `/topic/partidos.{id}` | La página de un partido | Solo los eventos de **ese** partido |
+
+### Reglas
+
+1. Los avisos se envían **solo después del *commit***: una petición que falla (`400`, `404`, `409`) no avisa a nadie.
+2. El **servicio no conoce el WebSocket**: publica un evento y un notificador aparte lo envía por STOMP.
+3. El reloj es un componente con `@Scheduled` que **llama al servicio**; no toca las entidades directamente.
+4. Un partido finalizado no admite goles ni avanza de minuto.
+
+### Las páginas
+
+- **`index.html` (pantalla):** carga los partidos con `GET /api/v1/partidos`, se suscribe a `/topic/partidos` y mantiene una tabla con local, resultado, visitante, minuto y estado. Cuando llega un `GOL`, la fila se resalta un par de segundos. Al pulsar en una fila se abre la página del partido.
+- **`partido.html?id=1` (móvil):** carga el partido por REST, se suscribe a `/topic/partidos.1` y muestra el resultado en grande, el minuto y una lista con los goles y el final.
+
+### Pruébalo con Bruno
+
+Prepara una colección con estas peticiones y lánzalas con la pantalla abierta en dos navegadores y `partido.html?id=1` en otro:
+
+1. Crear dos partidos.
+2. Gol del local y gol del visitante en el partido 1.
+3. Consultar el partido 1.
+4. Finalizar el partido 1.
+5. Gol en el partido 1 → `409`.
+6. Consultar el partido 99 → `404`.
+7. Crear un partido sin equipos → `400`.
+
+### Criterios de aceptación
 
 - [ ] Dos pantallas abiertas ven el mismo marcador al mismo tiempo.
-- [ ] Marcar en un partido finalizado da `409` y no avisa.
+- [ ] `partido.html?id=1` solo recibe los avisos del partido 1.
 - [ ] El minuto avanza solo y el partido termina en el 90.
-- [ ] El test pasa.
+- [ ] Marcar en un partido finalizado da `409` y no avisa.
+- [ ] Las peticiones que fallan no producen avisos.
+- [ ] `PartidoService` no importa nada de WebSocket ni de HTTP.
 
 ??? tip "Pistas (ábrelas solo si te atascas)"
-    - `@EnableScheduling` en la aplicación y un `@Scheduled(fixedRate = 5000)` que recorra los partidos en juego.
-    - El minuto puede ser un campo del partido que el servicio incrementa.
+    - `@EnableScheduling` en la clase de la aplicación y `@Scheduled(fixedRate = 5000)` en el reloj.
+    - En el servicio: `repo.findByEstado(EstadoPartido.EN_JUEGO)` y, para cada uno, `avanzarMinuto()`; si llega a 90, `finalizar()`.
+    - El notificador es el del W4 con otros destinos: `@TransactionalEventListener(phase = AFTER_COMMIT)` + `SimpMessagingTemplate`.
 
 ---
 
 ## WP2 · Votación en directo
 
-:material-signal-cellular-3: **Propuesto · sin guía.** Mismo nivel que el W4.
+:material-signal-cellular-3: **Propuesto · sin guía.** Mismo nivel que el W4. **Artefacto:** `votacion`. **Dependencias:** *Spring Web*, *WebSocket*, *Validation*. Los datos se guardan **en memoria** (sin base de datos).
 
-Una profesora lanza una pregunta en clase y los resultados se ven al momento en el proyector.
+### El encargo
 
-**Requisitos**
+Una profesora quiere hacer preguntas rápidas en clase. Ella crea la pregunta, la **abre**, los alumnos votan desde el móvil y el **proyector** muestra las barras de resultados moviéndose a la vez. Cuando la **cierra**, ya no se puede votar.
 
-1. REST: crear una votación con su pregunta y sus opciones; abrirla y cerrarla.
-2. Los alumnos votan por **STOMP** (`SEND /app/votaciones.{id}.votar` con la opción). **Un voto por conexión**: si la misma sesión vota dos veces, el segundo voto no cuenta y solo esa sesión recibe un error en `/user/queue/errores`.
-3. No se puede votar en una votación cerrada ni una opción que no existe.
-4. Tras cada voto válido, todos los suscritos a `/topic/votaciones.{id}` reciben el **recuento actualizado** (votos y porcentaje por opción).
-5. Al suscribirse, cada cliente recibe el recuento actual con `@SubscribeMapping`.
-6. Página «alumno» (votar) y página «proyector» (barras de resultados).
-7. El recuento debe ser correcto aunque voten muchos a la vez.
+```mermaid
+sequenceDiagram
+    participant Prof as Profesora (Bruno)
+    participant S as Servidor
+    participant A as Alumno (móvil)
+    participant P as Proyector
+    Prof->>S: POST /api/v1/votaciones (pregunta y opciones)
+    Prof->>S: POST /api/v1/votaciones/1/abrir
+    S-->>A: /topic/votaciones.1 (abierta)
+    S-->>P: /topic/votaciones.1 (abierta)
+    A->>S: SEND /app/votaciones.1.votar {"opcion": "STOMP"}
+    S-->>P: /topic/votaciones.1 (recuento nuevo)
+    S-->>A: /topic/votaciones.1 (recuento nuevo)
+    A->>S: SEND /app/votaciones.1.votar (otra vez)
+    S-->>A: /user/queue/errores "Ya has votado"
+```
 
-**Criterios de aceptación**
+### El modelo
+
+Una **votación** tiene: `id`, `pregunta`, entre **2 y 6 opciones** (textos distintos), si está **abierta** o no (al crearla, **cerrada**) y el número de votos de cada opción.
+
+Lo que se envía a los clientes es un **recuento**:
+
+```json
+{
+  "id": 1,
+  "pregunta": "¿Qué te ha resultado más difícil?",
+  "abierta": true,
+  "total": 5,
+  "opciones": [
+    { "opcion": "WebSockets", "votos": 1, "porcentaje": 20.0 },
+    { "opcion": "STOMP",      "votos": 3, "porcentaje": 60.0 },
+    { "opcion": "Eventos",    "votos": 1, "porcentaje": 20.0 },
+    { "opcion": "GraphQL",    "votos": 0, "porcentaje": 0.0 }
+  ]
+}
+```
+
+Los porcentajes llevan **un decimal**; con 0 votos, todos son `0`.
+
+### La API REST (la profesora)
+
+| Método y ruta | Cuerpo | Respuesta | Errores |
+|---|---|---|---|
+| `POST /api/v1/votaciones` | `{"pregunta": "...", "opciones": ["A", "B", "C"]}` | `201` con el recuento | `400`: sin pregunta, menos de 2 o más de 6 opciones, opciones repetidas |
+| `GET /api/v1/votaciones` | — | `200` con todos los recuentos | — |
+| `GET /api/v1/votaciones/{id}` | — | `200` con el recuento | `404` |
+| `POST /api/v1/votaciones/{id}/abrir` | — | `200` con el recuento | `404` |
+| `POST /api/v1/votaciones/{id}/cerrar` | — | `200` con el recuento | `404` |
+
+Abrir y cerrar **también se avisan** por `/topic/votaciones.{id}`, para que las páginas activen o desactiven los botones.
+
+### Los destinos STOMP (los alumnos y el proyector)
+
+Endpoint `/ws`; prefijo de aplicación `/app`; *broker* simple en `/topic` y `/queue`.
+
+| Operación | Destino | Qué pasa |
+|---|---|---|
+| `SEND` | `/app/votaciones.{id}.votar` con `{"opcion": "STOMP"}` | Registra el voto y envía el recuento a `/topic/votaciones.{id}` |
+| `SUBSCRIBE` | `/app/votaciones.{id}` | Devuelve **una vez**, solo a quien se suscribe, el recuento actual |
+| `SUBSCRIBE` | `/topic/votaciones.{id}` | Recibe cada recuento nuevo (votos, abrir, cerrar) |
+| `SUBSCRIBE` | `/user/queue/errores` | Recibe, solo él, los errores de sus votos |
+
+### Reglas del voto
+
+1. **Un voto por conexión STOMP.** Si la misma sesión vota otra vez, el voto no cuenta y esa sesión recibe `Ya has votado en esta votación`.
+2. No se puede votar en una votación **cerrada** ni una opción que **no existe**: error solo para quien votó.
+3. Votar en una votación que no existe: error solo para quien votó.
+4. Un voto que no cuenta **no** cambia el recuento ni avisa al resto.
+5. El recuento debe ser **exacto aunque voten muchos a la vez**: nada de `HashMap` ni `int` compartidos sin proteger.
+
+### Las páginas
+
+- **`alumno.html?id=1`:** muestra la pregunta y un botón por opción. Los botones están desactivados si la votación está cerrada. Al pulsar uno, envía el voto. Los errores se muestran en rojo.
+- **`proyector.html?id=1`:** muestra la pregunta, el estado, el total y una barra por opción con votos y porcentaje. Si se abre tarde, aparece el recuento actual.
+
+### Pruébalo
+
+Con Bruno, crea la votación, ábrela, consulta su recuento y ciérrala; prueba también los tres errores de creación y una votación inexistente. Con el navegador: el proyector y **cinco** pestañas de alumno.
+
+### Criterios de aceptación
 
 - [ ] Con cinco pestañas votando, el proyector muestra el total correcto.
-- [ ] Votar dos veces desde la misma pestaña solo cuenta una vez.
+- [ ] Votar dos veces desde la misma pestaña solo cuenta una vez, y el error sale solo en esa pestaña.
 - [ ] Votar en una votación cerrada da error solo al que vota.
+- [ ] Al abrir o cerrar con Bruno, los botones se activan o desactivan sin recargar.
 - [ ] Al abrir el proyector tarde, aparece el recuento actual.
+- [ ] El controlador REST y el controlador STOMP usan el **mismo** servicio.
 
 ??? tip "Pistas (ábrelas solo si te atascas)"
-    - El identificador de la sesión STOMP está en la cabecera `simpSessionId` (`@Header("simpSessionId") String sesion`).
-    - Para contar sin perder votos: `ConcurrentHashMap<String, AtomicInteger>` o `merge`.
+    - El identificador de la sesión STOMP llega en una cabecera: `@Header("simpSessionId") String sesion`.
+    - Para saber si una sesión ya votó, un `Set` concurrente (`ConcurrentHashMap.newKeySet()`): `add` devuelve `false` si ya estaba, y lo hace de forma **atómica**.
+    - Los votos de cada opción, en `AtomicInteger`.
+    - Los errores: una excepción propia, `@MessageExceptionHandler` y `@SendToUser("/queue/errores")`, como en el W3.

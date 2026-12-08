@@ -111,7 +111,7 @@ Además de los micro-retos, cada unidad tiene **un reto de dos sesiones** que se
     **Se entrega:** el proyecto y **tres preguntas de test** escritas por vosotros sobre los errores que cometisteis.
 
 !!! info "Y desde la UT4 ya cambia"
-    UT4 y UT5 trabajan con **proyectos paso a paso** (la UT6, con **laboratorios paso a paso**) que se construyen en clase y la **página de examen práctico** de cada unidad: enunciados del formato exacto del examen con su rúbrica: [UT4](ut4/examen.md) · [UT5](ut5/examen.md) · [UT6](ut6/examen.md).
+    UT4 y UT5 trabajan con **proyectos paso a paso** (la UT6, con **laboratorios paso a paso**) que se construyen en clase y la **página de examen práctico** de cada unidad: enunciados del formato exacto del examen con su rúbrica: [UT4](ut4/examen.md) · [UT5](ut5/examen.md).
 
 ---
 

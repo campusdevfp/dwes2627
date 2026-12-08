@@ -1,4 +1,4 @@
-# 5. Laboratorios de GraphQL
+# 4. Laboratorios de GraphQL
 
 !!! abstract "Cómo trabajar estos laboratorios"
     Cada laboratorio es un **proyecto nuevo** creado en [start.spring.io](https://start.spring.io): **Maven**, **Java 21**, **Spring Boot 3.5.x**, grupo `es.dwes`, con las dependencias que indique. Los esquemas van en `src/main/resources/graphql/schema.graphqls`.
@@ -11,9 +11,14 @@
 
     y abre `http://localhost:8080/graphiql`. Antes de empezar, repasa la [teoría de GraphQL](02-graphql.md).
 
+!!! info "Cómo se prueban"
+    - **GraphiQL** (`/graphiql`): para escribir consultas con autocompletado y para las **suscripciones**.
+    - **Bruno**: crea una petición de tipo **GraphQL** (*New Request → GraphQL*), con URL `{{baseUrl}}/graphql`. En la pestaña *Query* va la operación y en *Variables* el JSON de las variables. Guarda las peticiones de cada laboratorio en una colección: es tu batería de pruebas.
+    - Recuerda: en GraphQL un error **no** cambia el código HTTP. Mira siempre `errors` en la respuesta.
+
 | Lab | Nivel | Tiempo | Qué se practica |
 |---|:-:|:-:|---|
-| [G1 · Primer esquema y consultas](#g1-primer-esquema-y-consultas) | :material-signal-cellular-1: Sencillo | 1 h | Esquema, `@QueryMapping`, `@Argument`, GraphiQL, `curl`, `@GraphQlTest` |
+| [G1 · Primer esquema y consultas](#g1-primer-esquema-y-consultas) | :material-signal-cellular-1: Sencillo | 1 h | Esquema, `@QueryMapping`, `@Argument`, GraphiQL, Bruno |
 | [G2 · Mutaciones y errores](#g2-mutaciones-y-errores) | :material-signal-cellular-1: Sencillo | 1 h | `input`, `@MutationMapping`, variables, errores con tipo |
 | [G3 · Relaciones con JPA y el N+1](#g3-relaciones-con-jpa-y-el-n1) | :material-signal-cellular-2: Complicado | 2 h | `@SchemaMapping`, contar consultas, `@BatchMapping` |
 | [G4 · Suscripciones y filtros](#g4-suscripciones-y-filtros) | :material-signal-cellular-2: Complicado | 2 h | `input` de filtro, `Sinks.Many`, `@SubscriptionMapping` |
@@ -136,39 +141,22 @@ curl -s -X POST http://localhost:8080/graphql \
 
 Todo va por **`POST /graphql`**, con la consulta dentro de un JSON.
 
-### Paso 6 · Un test
+### Paso 6 · Pruébalo con Bruno
 
-Añade al `pom.xml` (si no está) `spring-graphql-test` con `<scope>test</scope>`.
+Crea una colección `G1` con una petición GraphQL por consulta. Añade además estas, que enseñan cosas nuevas:
 
-```java
-@GraphQlTest(LibroGraphQlController.class)
-@Import(LibroService.class)
-class LibroGraphQlControllerTest {
-
-    @Autowired GraphQlTester tester;
-
-    @Test
-    void listaLosTitulos() {
-        tester.document("{ libros { titulo } }")
-              .execute()
-              .path("libros").entityList(Object.class).hasSize(4)
-              .path("libros[0].titulo").entity(String.class).isEqualTo("Nada");
-    }
-
-    @Test
-    void filtraPorGenero() {
-        tester.document("{ librosPorGenero(genero: POESIA) { autor } }")
-              .execute()
-              .path("librosPorGenero[0].autor").entity(String.class).isEqualTo("Antonio Machado");
-    }
-}
-```
+| Petición | Qué enseña |
+|---|---|
+| `{ novelas: librosPorGenero(genero: NOVELA) { titulo } poesia: librosPorGenero(genero: POESIA) { titulo } }` | Los **alias**: el mismo campo dos veces con argumentos distintos |
+| `query PorGenero($g: Genero!) { librosPorGenero(genero: $g) { titulo } }` con variables `{"g": "ENSAYO"}` | Las **variables** |
+| `{ libros { titulo editorial } }` | Error de **validación**: el campo no existe en el esquema y no se llega a Java |
+| `{ librosPorGenero(genero: TEATRO) { titulo } }` | Error de validación: `TEATRO` no es un valor del `enum` |
 
 !!! success "Comprobaciones del G1"
     - [ ] Las cuatro consultas del paso 4 funcionan en GraphiQL.
     - [ ] La pestaña *Docs* de GraphiQL muestra el esquema.
     - [ ] El `curl` devuelve un JSON con `data.libros`.
-    - [ ] Los dos tests pasan.
+    - [ ] La colección de Bruno tiene las consultas del paso 4 y las del paso 6, y todas responden lo esperado.
 
 ---
 
@@ -338,42 +326,29 @@ Repite la consulta: ahora `errors[0].extensions.classification` es `NOT_FOUND` y
 !!! danger "Mira el código HTTP"
     En la pestaña **Red** del navegador, la respuesta con error **sigue siendo `200`**. El error va en el cuerpo.
 
-### Paso 7 · Tests
+### Paso 7 · Pruébalo con Bruno
 
-```java
-@GraphQlTest(TareaGraphQlController.class)
-@Import({TareaService.class, ErroresGraphQl.class})
-class TareaGraphQlControllerTest {
+Colección `G2`, lanzada **en orden** (las tareas viven en memoria: si reinicias, empiezan de cero):
 
-    @Autowired GraphQlTester tester;
+| # | Operación | Variables | Resultado esperado |
+|:-:|---|---|---|
+| 1 | `crearTarea` | `{"e": {"titulo": "Repasar GraphQL", "prioridad": "ALTA"}}` | Tarea 1, `ALTA` |
+| 2 | `crearTarea` | `{"e": {"titulo": "Hacer el G2"}}` | Tarea 2, `MEDIA` (valor por defecto) |
+| 3 | `crearTarea` | `{"e": {"titulo": "Ordenar apuntes", "prioridad": "BAJA"}}` | Tarea 3 |
+| 4 | `completarTarea(id: 1)` | — | `hecha: true` |
+| 5 | `tareas(pendientes: true)` | — | Solo la 2 y la 3 |
+| 6 | `tarea(id: 99)` | — | `NOT_FOUND` |
+| 7 | `crearTarea` | `{"e": {"titulo": "  "}}` | `BAD_REQUEST` |
+| 8 | `crearTarea` | `{"e": {"titulo": "X", "prioridad": "URGENTE"}}` | Error de validación de la variable |
+| 9 | `borrarTarea(id: 3)` | — | `true`; si la repites, `false` |
 
-    @Test
-    void creaYCompleta() {
-        String id = tester.document("mutation { crearTarea(entrada: {titulo: \"A\"}) { id prioridad } }")
-                .execute()
-                .path("crearTarea.prioridad").entity(String.class).isEqualTo("MEDIA")
-                .path("crearTarea.id").entity(String.class).get();
-
-        tester.document("mutation($id: ID!) { completarTarea(id: $id) { hecha } }")
-              .variable("id", id)
-              .execute()
-              .path("completarTarea.hecha").entity(Boolean.class).isEqualTo(true);
-    }
-
-    @Test
-    void noEncontradaDaNotFound() {
-        tester.document("{ tarea(id: 99) { titulo } }")
-              .execute()
-              .errors().expect(e -> e.getErrorType() == ErrorType.NOT_FOUND);
-    }
-}
-```
+En todas, el código HTTP es **`200`**.
 
 !!! success "Comprobaciones del G2"
     - [ ] Las mutaciones crean, completan y borran.
     - [ ] Las variables funcionan en GraphiQL.
     - [ ] Una tarea inexistente da `NOT_FOUND` y un título vacío `BAD_REQUEST`, los dos con HTTP `200`.
-    - [ ] Los tests pasan.
+    - [ ] Las nueve peticiones de Bruno responden lo esperado.
 
 ---
 
@@ -561,33 +536,32 @@ flowchart LR
 !!! warning "`equals` y `hashCode` en las entidades"
     El mapa que devuelve `@BatchMapping` usa la entidad como clave. Con las entidades sin `equals`/`hashCode` vale la identidad del objeto, que es justo lo que se necesita aquí (son los mismos objetos que te pasa Spring). **No** generes un `equals` con todos los campos.
 
-### Paso 7 · Un test que cuenta
+### Paso 7 · Las dos versiones en el mismo proyecto
 
-Añade `spring.jpa.properties.hibernate.generate_statistics=true` y escribe un `@SpringBootTest` con `HttpGraphQlTester` que lance `{ libros { autor { nombre } } }` y compruebe con `Statistics` de Hibernate que se han hecho **como mucho 2** consultas:
+Para comparar sin borrar código, deja los dos juegos de resolutores en **dos clases** y elige cuál se carga con una propiedad:
 
 ```java
-@SpringBootTest
-@AutoConfigureHttpGraphQlTester
-class NmasUnoTest {
+@Controller
+@ConditionalOnProperty(name = "biblioteca.resolutores", havingValue = "uno-a-uno")
+public class ResolutoresUnoAUno { /* los dos @SchemaMapping del paso 4 */ }
 
-    @Autowired HttpGraphQlTester tester;
-    @Autowired EntityManagerFactory emf;
-
-    @Test
-    void librosConAutorEnDosConsultas() {
-        Statistics st = emf.unwrap(SessionFactory.class).getStatistics();
-        st.clear();
-        tester.document("{ libros { titulo autor { nombre } } }").execute()
-              .path("libros").entityList(Object.class).hasSize(12);
-        assertThat(st.getPrepareStatementCount()).isLessThanOrEqualTo(2);
-    }
-}
+@Controller
+@ConditionalOnProperty(name = "biblioteca.resolutores", havingValue = "lotes", matchIfMissing = true)
+public class ResolutoresPorLotes { /* los dos @BatchMapping del paso 6 */ }
 ```
+
+```properties
+biblioteca.resolutores=lotes        # o uno-a-uno
+```
+
+No puede haber **dos** resolutores para el mismo campo: por eso solo se carga una de las dos clases. Las consultas (`libros`, `autores`) se quedan en `BibliotecaController`.
+
+**Pruébalo con Bruno:** guarda en una colección `{ libros { titulo anio } }`, `{ libros { titulo autor { nombre } } }` y `{ autores { nombre libros { titulo } } }`. Lánzalas con cada valor de la propiedad y rellena la tabla del paso 5 mirando la consola. La primera hace **1** consulta en los dos casos: si no pides el autor, no se resuelve.
 
 !!! success "Comprobaciones del G3"
     - [ ] Las dos consultas anidadas funcionan.
     - [ ] La tabla del paso 5 está completa: 13 → 2 y 5 → 2.
-    - [ ] El test de estadísticas pasa con `@BatchMapping` y **falla** si vuelves a `@SchemaMapping`.
+    - [ ] Cambiando `biblioteca.resolutores` se pasa de una versión a otra sin tocar el código.
 
 ---
 
@@ -711,7 +685,8 @@ public class IncidenciaService {
 
     public Incidencia cerrar(Long id) {
         Incidencia actual = datos.get(id);
-        if (actual == null) throw new NoSuchElementException("No existe la incidencia " + id);
+        if (actual == null) throw new IncidenciaNotFoundException(id);
+        if (actual.estado() == Estado.CERRADA) throw new IllegalArgumentException("La incidencia " + id + " ya está cerrada");
         Incidencia cerrada = new Incidencia(id, actual.titulo(), actual.prioridad(), Estado.CERRADA, actual.abierta());
         datos.put(id, cerrada);
         altavoz.emitir(new Cambio(TipoCambio.CERRADA, cerrada));
@@ -721,7 +696,9 @@ public class IncidenciaService {
 ```
 
 !!! note "Reutilización"
-    El servicio **emite** cambios; no sabe si los escucha una suscripción GraphQL, un WebSocket o un test.
+    El servicio **emite** cambios; no sabe si los escucha una suscripción GraphQL, un WebSocket o nadie.
+
+Para los errores, `IncidenciaNotFoundException` (como la `TareaNotFoundException` del G2) y el mismo `ErroresGraphQl`: `NOT_FOUND` y `BAD_REQUEST`. Añade también al principio de `abrir` la comprobación de que el título no está vacío.
 
 ### Paso 5 · El controlador
 
@@ -765,94 +742,257 @@ public class IncidenciaController {
 
 Abre **Red → WS** en el navegador: la suscripción viaja por un **WebSocket** a `/graphql`.
 
-### Paso 7 · Test de la suscripción
+### Paso 7 · Pruébalo con Bruno (y GraphiQL)
 
-```java
-@GraphQlTest(IncidenciaController.class)
-@Import({IncidenciaService.class, AltavozIncidencias.class})
-class SuscripcionTest {
+Bruno **no** abre suscripciones: déjalas abiertas en GraphiQL (pasos 6.1 y 6.2) y lanza las mutaciones desde Bruno. Así ves que una petición HTTP normal acaba llegando, por WebSocket, a quien escucha.
 
-    @Autowired GraphQlTester tester;
-    @Autowired IncidenciaService service;
-
-    @Test
-    void soloLlegaLaPrioridadPedida() {
-        Flux<String> titulos = tester.document("subscription { cambios(prioridad: ALTA) { incidencia { titulo } } }")
-                .executeSubscription()
-                .toFlux("cambios.incidencia.titulo", String.class);
-
-        StepVerifier.create(titulos)
-                .then(() -> { service.abrir("baja", Prioridad.BAJA); service.abrir("urgente", Prioridad.ALTA); })
-                .expectNext("urgente")
-                .thenCancel()
-                .verify(Duration.ofSeconds(3));
-    }
-}
-```
-
-`StepVerifier` viene en `reactor-test`: añádelo con `<scope>test</scope>`.
+| # | Operación | Qué tiene que pasar |
+|:-:|---|---|
+| 1 | `abrirIncidencia` con prioridad `BAJA` | Llega solo a la suscripción sin filtro |
+| 2 | `abrirIncidencia` con prioridad `ALTA` | Llega a las dos |
+| 3 | `abrirIncidencia` con prioridad `MEDIA` | Llega solo a la suscripción sin filtro |
+| 4 | `incidencias(filtro: $f)` con `{"f": {"prioridad": "ALTA"}}` | Solo la 2 |
+| 5 | `incidencias(filtro: $f)` con `{"f": {"texto": "aula"}}` | Las que contienen «aula» |
+| 6 | `cerrarIncidencia(id: 2)` | Las dos suscripciones reciben un cambio `CERRADA` |
+| 7 | `cerrarIncidencia(id: 2)` otra vez | `BAD_REQUEST` y **ningún** aviso |
+| 8 | `cerrarIncidencia(id: 99)` | `NOT_FOUND` |
 
 !!! success "Comprobaciones del G4"
     - [ ] El filtro combina prioridad, estado y texto, y sin filtro devuelve todas.
     - [ ] La suscripción filtrada solo recibe su prioridad.
     - [ ] En **Red → WS** se ve el WebSocket de la suscripción.
-    - [ ] El test de la suscripción pasa.
+    - [ ] Una mutación que falla no llega a ninguna suscripción.
 
 ---
 
 ## GP1 · Películas y reseñas
 
-:material-signal-cellular-3: **Propuesto · sin guía.** Mismo nivel que el G3.
+:material-signal-cellular-3: **Propuesto · sin guía.** Mismo nivel que el G3. **Artefacto:** `peliculas`. **Dependencias:** *Spring Web*, *Spring for GraphQL*, *Spring Data JPA*, *H2 Database*.
 
-Una web de cine quiere una API GraphQL para su catálogo.
+### El encargo
 
-**Requisitos**
+Una web de cine está rehaciendo su aplicación móvil. La pantalla del catálogo muestra el título y la **nota media** de cada película; la ficha de una película muestra sus **últimas reseñas**. Cada pantalla necesita datos distintos, así que la web quiere una **API GraphQL** en lugar de varios endpoints REST. Hay una condición: la pantalla del catálogo no puede lanzar más de **3 consultas SQL**, tenga 7 películas o 700.
 
-1. JPA con H2: `Pelicula` (título, año, director, género) y `Resena` (autor, nota del 1 al 5, comentario, fecha), con relación **1—N**. Al menos 6 películas y 20 reseñas en `data.sql`.
-2. `Query`: `peliculas(filtro: FiltroPeliculas)` con filtro opcional por género, año mínimo y texto en el título; `pelicula(id)`.
-3. `Pelicula` tiene los campos `resenas` (todas), `ultimasResenas(n: Int!)` (las *n* más recientes) y **`notaMedia: Float`**, que **no está en la base de datos**: se calcula.
-4. `Mutation`: `anadirResena(peliculaId, entrada: ResenaInput!)`. Nota fuera de 1–5 o comentario vacío → `BAD_REQUEST`; película inexistente → `NOT_FOUND`.
-5. La consulta `{ peliculas { titulo notaMedia resenas { nota } } }` hace **como mucho 3** consultas SQL.
-6. Tests con `GraphQlTester`: un filtro, una mutación correcta y los dos errores.
+### El modelo
 
-**Criterios de aceptación**
+```mermaid
+erDiagram
+    PELICULA ||--o{ RESENA : tiene
+    PELICULA {
+        bigint id
+        string titulo
+        int anio
+        string director
+        string genero
+    }
+    RESENA {
+        bigint id
+        bigint pelicula_id
+        string autor
+        int nota
+        string comentario
+        timestamp fecha
+    }
+```
 
-- [ ] `notaMedia` se actualiza al añadir una reseña.
-- [ ] Los errores llegan con su tipo.
-- [ ] El número de consultas del punto 5 está comprobado (con `show-sql` o con un test).
+- `Genero`: `DRAMA`, `COMEDIA`, `TERROR`, `ANIMACION`, `CIENCIA_FICCION`.
+- La relación se guarda en `Resena` (`@ManyToOne(fetch = LAZY)`); `Pelicula` **no** necesita una lista de reseñas.
+- `data.sql` con **al menos 7 películas y 20 reseñas**. Una de las películas **sin reseñas** (para ver `notaMedia: null`).
 
-??? tip "Pistas"
-    - `notaMedia` y `resenas` pueden resolverse con `@BatchMapping`, los dos a partir de una consulta de reseñas `findByPeliculaIdIn(...)`.
-    - `@BatchMapping` no recibe argumentos del campo: `ultimasResenas(n)` va con `@SchemaMapping` y `@Argument int n`.
+### El esquema (obligatorio, tal cual)
+
+```graphql
+type Query {
+  peliculas(filtro: FiltroPeliculas): [Pelicula!]!
+  pelicula(id: ID!): Pelicula!
+}
+
+type Mutation {
+  anadirResena(peliculaId: ID!, entrada: ResenaInput!): Resena!
+}
+
+type Pelicula {
+  id: ID!
+  titulo: String!
+  anio: Int!
+  director: String!
+  genero: Genero!
+  resenas: [Resena!]!                 # todas
+  ultimasResenas(n: Int!): [Resena!]! # las n más recientes
+  notaMedia: Float                    # calculada; null si no hay reseñas
+}
+
+type Resena { id: ID! autor: String! nota: Int! comentario: String! fecha: String! }
+
+input FiltroPeliculas { genero: Genero anioMinimo: Int texto: String }
+input ResenaInput { autor: String! nota: Int! comentario: String! }
+
+enum Genero { DRAMA COMEDIA TERROR ANIMACION CIENCIA_FICCION }
+```
+
+### Qué tiene que hacer cada campo
+
+| Campo | Comportamiento |
+|---|---|
+| `peliculas(filtro)` | Sin filtro, todas. Cada campo del filtro es **opcional** y se combinan con «y»: `genero` exacto, `anio >= anioMinimo`, `texto` contenido en el título sin distinguir mayúsculas |
+| `pelicula(id)` | La película, o `NOT_FOUND` |
+| `Pelicula.resenas` | Todas sus reseñas |
+| `Pelicula.ultimasResenas(n)` | Las `n` más recientes, de la más nueva a la más antigua. `n` entre 1 y 50; si no, `BAD_REQUEST` |
+| `Pelicula.notaMedia` | Media de las notas con **un decimal** (4.25 → 4.3). `null` si no tiene reseñas. **No** es una columna |
+| `anadirResena` | Guarda la reseña con la fecha y hora actuales |
+
+### Reglas de `anadirResena`
+
+| Situación | Error |
+|---|---|
+| La película no existe | `NOT_FOUND` |
+| `nota` fuera de 1–5 | `BAD_REQUEST` |
+| `autor` o `comentario` vacíos (o solo espacios) | `BAD_REQUEST` |
+
+Las validaciones van en el **servicio**, no en el controlador GraphQL.
+
+### Ejemplo
+
+```graphql
+{ pelicula(id: 6) { titulo notaMedia ultimasResenas(n: 2) { autor nota fecha } } }
+```
+
+```json
+{ "data": { "pelicula": {
+    "titulo": "Mar adentro", "notaMedia": 4.0,
+    "ultimasResenas": [
+      { "autor": "Rubén", "nota": 3, "fecha": "2025-06-01T17:10" },
+      { "autor": "Paula", "nota": 4, "fecha": "2025-04-02T21:00" } ] } } }
+```
+
+### Pruébalo con Bruno
+
+Colección con: catálogo con `notaMedia`; catálogo con `notaMedia` y `resenas { nota }` (cuenta las consultas en la consola); filtro por género; filtro combinado (`anioMinimo` + `texto`); una película con `ultimasResenas(n: 2)`; añadir una reseña a la película sin reseñas y volver a pedir su `notaMedia`; y los cuatro errores (nota 7, comentario vacío, película inexistente al reseñar y al consultar).
+
+### Criterios de aceptación
+
+- [ ] El esquema es exactamente el del enunciado.
+- [ ] Los filtros funcionan por separado y combinados.
+- [ ] `notaMedia` se actualiza al añadir una reseña y es `null` en la película sin reseñas.
+- [ ] `{ peliculas { titulo notaMedia resenas { nota } } }` hace **como mucho 3** consultas SQL (compruébalo con `spring.jpa.show-sql=true`).
+- [ ] Los errores llegan con su tipo y HTTP `200`.
+
+??? tip "Pistas (ábrelas solo si te atascas)"
+    - `resenas` y `notaMedia` con `@BatchMapping`, los dos a partir de `findByPeliculaIdIn(ids)` agrupado por película.
+    - `@BatchMapping` **no recibe argumentos** del campo: `ultimasResenas(n)` va con `@SchemaMapping` y `@Argument int n`. En el repositorio, `findByPeliculaIdOrderByFechaDesc(Long id, Limit limite)`.
+    - En un `@BatchMapping` que devuelve un `Map`, una película que **no** está en el mapa recibe `null`.
+    - Los errores, con un `DataFetcherExceptionResolverAdapter` como en el G2.
 
 ---
 
 ## GP2 · Subasta en vivo
 
-:material-signal-cellular-3: **Propuesto · sin guía.** Mismo nivel que el G4.
+:material-signal-cellular-3: **Propuesto · sin guía.** Mismo nivel que el G4. **Artefacto:** `subasta`. **Dependencias:** *Spring Web*, *Spring for GraphQL*, *WebSocket*. Los datos se guardan **en memoria**.
 
-Una casa de subastas quiere que los pujadores vean las pujas de los demás al momento.
+### El encargo
 
-**Requisitos**
+Una casa de subastas por internet quiere que quien está pujando vea **al momento** las pujas de los demás, y que todos se enteren de **quién gana** cuando la subasta se cierra. Cada subasta dura unos minutos y se cierra **sola** al llegar su hora; el subastador también puede cerrarla a mano.
 
-1. `Subasta`: artículo, precio de salida, puja actual, mejor postor, incremento mínimo, fecha de cierre y estado (`ABIERTA`, `CERRADA`). En memoria o con JPA, como prefieras.
-2. `Query`: `subastas(estado: EstadoSubasta)` y `subasta(id)` con sus pujas.
-3. `Mutation`: `crearSubasta(entrada)` y **`pujar(subastaId, postor, cantidad)`**.
-4. Reglas de `pujar`, con errores de tipo `BAD_REQUEST` o `NOT_FOUND`:
-    - la subasta existe y está abierta;
-    - la cantidad supera la puja actual en, al menos, el incremento mínimo;
-    - el postor no puede pujar dos veces seguidas.
-5. `Subscription`: `pujas(subastaId: ID!)` recibe cada puja válida de esa subasta; `subastaCerrada` avisa cuando una subasta cierra.
-6. Un `@Scheduled` cierra las subastas cuya fecha de cierre ha pasado y emite `subastaCerrada` con el ganador.
-7. Con dos pujas **a la vez** por la misma cantidad, solo una puede ganar.
-8. Tests: reglas de `pujar` y una suscripción con `StepVerifier`.
+```mermaid
+flowchart LR
+    B["Pujadores<br/>mutation pujar"] --> S[SubastaService]
+    R["Reloj<br/>@Scheduled cada segundo"] -- "cerrarVencidas()" --> S
+    S -- "puja válida" --> K1(("Sinks<br/>pujas"))
+    S -- "subasta cerrada" --> K2(("Sinks<br/>cierres"))
+    K1 -- "filtra por subastaId" --> C1["subscription pujas(subastaId)"]
+    K2 --> C2["subscription subastaCerrada"]
+```
 
-**Criterios de aceptación**
+### El esquema (obligatorio, tal cual)
 
-- [ ] Dos pestañas de GraphiQL suscritas a la misma subasta reciben las pujas de una tercera.
-- [ ] Una puja inválida da error y **no** llega a los suscritos.
-- [ ] Al pasar la hora de cierre, llega `subastaCerrada` con el ganador.
+```graphql
+type Query {
+  subastas(estado: EstadoSubasta): [Subasta!]!
+  subasta(id: ID!): Subasta!
+}
 
-??? tip "Pistas"
-    - Un `Sinks.Many` para las pujas y otro para los cierres; la suscripción `pujas` filtra por `subastaId`.
-    - Para el punto 7: `synchronized` en el método `pujar` del servicio, o un `ReentrantLock` por subasta.
+type Mutation {
+  crearSubasta(entrada: SubastaInput!): Subasta!
+  pujar(subastaId: ID!, postor: String!, cantidad: Int!): Puja!
+  cerrarSubasta(id: ID!): Subasta!
+}
+
+type Subscription {
+  pujas(subastaId: ID!): Puja!
+  subastaCerrada: Subasta!
+}
+
+type Subasta {
+  id: ID!
+  articulo: String!
+  precioSalida: Int!
+  pujaActual: Int!            # al principio, el precio de salida
+  mejorPostor: String         # null mientras nadie puje; al cerrar, el ganador
+  incrementoMinimo: Int!
+  pujaMinima: Int!            # lo mínimo que hay que ofrecer ahora mismo
+  cierre: String!             # fecha y hora de cierre
+  estado: EstadoSubasta!
+  pujas: [Puja!]!             # en orden de llegada
+}
+
+type Puja { subastaId: ID! postor: String! cantidad: Int! hora: String! }
+
+input SubastaInput { articulo: String! precioSalida: Int! incrementoMinimo: Int! minutos: Int! }
+
+enum EstadoSubasta { ABIERTA CERRADA }
+```
+
+### Reglas
+
+**Crear** (`BAD_REQUEST` si no se cumple): artículo no vacío; precio de salida e incremento mínimo positivos; duración entre 1 y 1440 minutos. La subasta nace `ABIERTA`, con `pujaActual = precioSalida`, sin `mejorPostor` y con `cierre = ahora + minutos`.
+
+**Pujar:**
+
+| Situación | Resultado |
+|---|---|
+| La subasta no existe | `NOT_FOUND` |
+| La subasta está cerrada | `BAD_REQUEST` |
+| `cantidad < pujaMinima` | `BAD_REQUEST`, con la puja mínima en el mensaje |
+| El postor es el `mejorPostor` actual (pujaría contra sí mismo) | `BAD_REQUEST` |
+| Todo correcto | Se registra la puja, se actualizan `pujaActual` y `mejorPostor`, y se emite a los suscritos |
+
+`pujaMinima` = `precioSalida` si nadie ha pujado todavía; si no, `pujaActual + incrementoMinimo`.
+
+**Cerrar:** a mano con `cerrarSubasta` (`BAD_REQUEST` si ya estaba cerrada) o automáticamente, cuando un **reloj** (`@Scheduled`, cada segundo) ve que ha pasado su hora de cierre. En los dos casos se emite la subasta por `subastaCerrada`.
+
+**Concurrencia:** si dos postores pujan **a la vez** la misma cantidad válida, **solo una** de las dos pujas puede aceptarse; la otra recibe `BAD_REQUEST`.
+
+**Suscripciones:** `pujas(subastaId)` recibe solo las pujas **válidas** de esa subasta; `subastaCerrada` recibe todas las subastas que se cierran.
+
+### Ejemplo de una partida
+
+Subasta 1: precio de salida 100, incremento 10.
+
+| Puja | Resultado | `pujaActual` / `mejorPostor` / `pujaMinima` |
+|---|---|---|
+| Ana, 100 | ✔ | 100 / Ana / 110 |
+| Ana, 150 | ✘ «No puedes pujar dos veces seguidas» | sin cambios |
+| Luis, 105 | ✘ «La puja mínima es 110» | sin cambios |
+| Luis, 110 | ✔ | 110 / Luis / 120 |
+| Ana, 130 | ✔ | 130 / Ana / 140 |
+| `cerrarSubasta(id: 1)` | `subastaCerrada` con Ana, 130 | — |
+| Luis, 200 | ✘ «La subasta 1 está cerrada» | — |
+
+### Pruébalo
+
+- **GraphiQL**: dos pestañas con `subscription { pujas(subastaId: 1) { postor cantidad } }` y otra con `subscription { subastaCerrada { articulo mejorPostor pujaActual } }`.
+- **Bruno**: una colección con la creación, la partida del ejemplo (en ese orden), la consulta de la subasta con sus pujas, `subastas(estado: CERRADA)`, una subasta inexistente y una creación inválida.
+
+### Criterios de aceptación
+
+- [ ] El esquema es exactamente el del enunciado.
+- [ ] Las dos pestañas suscritas a la subasta 1 reciben las pujas válidas lanzadas desde Bruno, y **ninguna** inválida.
+- [ ] La partida del ejemplo da exactamente esos resultados.
+- [ ] Al cerrar (a mano o al pasar la hora) llega `subastaCerrada` con el ganador.
+- [ ] La comprobación y el registro de una puja están protegidos frente a pujas simultáneas.
+
+??? tip "Pistas (ábrelas solo si te atascas)"
+    - Dos `Sinks.many().multicast().directBestEffort()`: uno para pujas y otro para cierres. La suscripción `pujas` filtra con `.filter(p -> p.subastaId().equals(id))`.
+    - Emite la puja **después** de validarla y registrarla: así una puja inválida nunca llega a nadie.
+    - Concurrencia: `synchronized (subasta) { comprobar y registrar }`, o un `ReentrantLock` por subasta.
+    - `@EnableScheduling` en la aplicación; el reloj, en una clase aparte que llama al servicio.
