@@ -1,41 +1,111 @@
 # 4. Laboratorios de GraphQL
 
-!!! abstract "Cómo trabajar estos laboratorios"
-    Cada laboratorio es un **proyecto nuevo** creado en [start.spring.io](https://start.spring.io): **Maven**, **Java 21**, **Spring Boot 3.5.x**, grupo `es.dwes`, con las dependencias que indique. Los esquemas van en `src/main/resources/graphql/schema.graphqls`.
+## Cómo se trabajan
 
-    En todos activa la consola **GraphiQL** en `application.properties`:
+Igual que en WebSockets: **seis laboratorios**, cada uno un proyecto Spring Boot nuevo, alternando uno que hace el profesor en clase con uno que haces tú.
 
-    ```properties
-    spring.graphql.graphiql.enabled=true
-    ```
+| Lab | Quién lo hace | Nivel | Qué se practica |
+|---|---|:-:|---|
+| [G1 · Primer esquema y consultas](#g1-primer-esquema-y-consultas) | :material-presentation: El profesor, en clase | Sencillo | El esquema, `@QueryMapping`, `@Argument`, GraphiQL |
+| [G2 · Mutaciones y errores](#g2-mutaciones-y-errores) | :material-account: **Tú** | Sencillo | `input`, `@MutationMapping`, variables, errores con tipo |
+| [G3 · Relaciones con JPA y el N+1](#g3-relaciones-con-jpa-y-el-n1) | :material-presentation: El profesor, en clase | Medio | `@SchemaMapping`, contar consultas, `@BatchMapping` · **H2 y PostgreSQL** |
+| [G4 · Suscripciones y filtros](#g4-suscripciones-y-filtros) | :material-account: **Tú** | Medio | `input` de filtro, `Sinks.Many`, `@SubscriptionMapping` |
+| [G5 · Películas y reseñas](#g5-peliculas-y-resenas) | :material-account: **Tú**, con menos ayuda | Medio | Lo del G3 con un campo calculado · **H2 y PostgreSQL** |
+| [G6 · Subasta en vivo](#g6-subasta-en-vivo) | :material-account: **Tú**, con menos ayuda | Medio | Lo del G4 con reglas de negocio y un reloj |
 
-    y abre `http://localhost:8080/graphiql`. Antes de empezar, repasa la [teoría de GraphQL](02-graphql.md).
+!!! abstract "Antes de empezar cada laboratorio"
+    1. Crea el proyecto en [start.spring.io](https://start.spring.io): **Maven**, **Java 21**, **Spring Boot 3.5.x**, grupo `es.dwes`, el artefacto y las dependencias que indique el laboratorio. La de GraphQL se llama **Spring for GraphQL**.
+    2. El esquema va en **`src/main/resources/graphql/schema.graphqls`** (crea la carpeta `graphql`).
+    3. En `application.properties`, activa siempre la consola GraphiQL:
 
-!!! info "Cómo se prueban"
-    - **GraphiQL** (`/graphiql`): para escribir consultas con autocompletado y para las **suscripciones**.
-    - **Bruno**: crea una petición de tipo **GraphQL** (*New Request → GraphQL*), con URL `{{baseUrl}}/graphql`. En la pestaña *Query* va la operación y en *Variables* el JSON de las variables. Guarda las peticiones de cada laboratorio en una colección: es tu batería de pruebas.
-    - Recuerda: en GraphQL un error **no** cambia el código HTTP. Mira siempre `errors` en la respuesta.
+        ```properties
+        spring.graphql.graphiql.enabled=true
+        ```
 
-| Lab | Nivel | Tiempo | Qué se practica |
-|---|:-:|:-:|---|
-| [G1 · Primer esquema y consultas](#g1-primer-esquema-y-consultas) | :material-signal-cellular-1: Sencillo | 1 h | Esquema, `@QueryMapping`, `@Argument`, GraphiQL, Bruno |
-| [G2 · Mutaciones y errores](#g2-mutaciones-y-errores) | :material-signal-cellular-1: Sencillo | 1 h | `input`, `@MutationMapping`, variables, errores con tipo |
-| [G3 · Relaciones con JPA y el N+1](#g3-relaciones-con-jpa-y-el-n1) | :material-signal-cellular-2: Complicado | 2 h | `@SchemaMapping`, contar consultas, `@BatchMapping` |
-| [G4 · Suscripciones y filtros](#g4-suscripciones-y-filtros) | :material-signal-cellular-2: Complicado | 2 h | `input` de filtro, `Sinks.Many`, `@SubscriptionMapping` |
-| [GP1 · Películas y reseñas](#gp1-peliculas-y-resenas) | :material-signal-cellular-3: Propuesto | 2 h | Todo lo anterior, sin guía |
-| [GP2 · Subasta en vivo](#gp2-subasta-en-vivo) | :material-signal-cellular-3: Propuesto | 2 h 30 | Todo lo anterior, sin guía |
+    Repasa antes la [teoría de GraphQL](02-graphql.md).
+
+---
+
+## Cómo se prueba GraphQL
+
+En GraphQL **no hay una URL por recurso**: todo va por **`POST /graphql`**, y lo que cambia es la **operación** que se envía dentro.
+
+### GraphiQL: la consola en el navegador
+
+Abre `http://localhost:8080/graphiql`. Tiene tres zonas:
+
+| Zona | Para qué |
+|---|---|
+| Izquierda, arriba | Escribes la operación (`query`, `mutation` o `subscription`). **Ctrl+Espacio** autocompleta con lo que hay en el esquema |
+| Izquierda, abajo: **Variables** | El JSON de las variables, si la operación las usa |
+| Derecha | La respuesta. El botón ▶ (o **Ctrl+Intro**) ejecuta |
+| Icono del libro (**Docs**) | El esquema documentado: qué se puede pedir y de qué tipo es cada campo |
+
+Es la única herramienta de estos laboratorios que abre **suscripciones** (van por WebSocket): se escribe la `subscription`, se ejecuta y se queda esperando.
+
+### Bruno: la batería de pruebas
+
+En Bruno crea una petición de tipo **GraphQL** (*New Request → GraphQL*), con URL `{{baseUrl}}/graphql`:
+
+- pestaña **Query**: la operación;
+- pestaña **Variables**: el JSON de las variables.
+
+Guarda las peticiones de cada laboratorio en una colección, **en orden**: es tu batería de pruebas y la puedes repetir cuando cambies algo. Bruno no abre suscripciones: déjalas escuchando en GraphiQL y lanza las mutaciones desde Bruno.
+
+### Cómo leer una respuesta
+
+```json
+{
+  "data":   { "tarea": null },
+  "errors": [ { "message": "No existe la tarea 99",
+                "path": ["tarea"],
+                "extensions": { "classification": "NOT_FOUND" } } ]
+}
+```
+
+- **`data`** trae lo que has pedido, con la **misma forma** que la consulta.
+- **`errors`** solo aparece si algo ha fallado. `classification` dice el tipo: `NOT_FOUND`, `BAD_REQUEST`, `INTERNAL_ERROR`… o `ValidationError` si la consulta no cumple el esquema (un campo que no existe, un tipo equivocado).
+- El código HTTP es **`200` aunque haya errores**. Mira siempre `errors`.
+
+### Bases de datos
+
+Los laboratorios con base de datos (**G3** y **G5**) funcionan con **H2** (por defecto) y con **PostgreSQL** (perfil `postgres`), exactamente igual que el W4: mira [Bases de datos: H2 y PostgreSQL](03-laboratorios-websockets.md#bases-de-datos-h2-y-postgresql). La diferencia es que aquí hay un `data.sql` con datos de ejemplo, así que en el perfil `postgres` se usa `ddl-auto=create` (las tablas se recrean en cada arranque y `data.sql` no duplica filas) y `spring.sql.init.mode=always` (para que `data.sql` se ejecute también en PostgreSQL).
 
 ---
 
 ## G1 · Primer esquema y consultas
 
-**Objetivo:** una API GraphQL de solo lectura sobre un catálogo de libros en memoria.
+:material-presentation: **Lo hace el profesor en clase.**
 
-**Dependencias:** *Spring Web*, *Spring for GraphQL*. **Artefacto:** `catalogo`.
+**Objetivo:** una API GraphQL de **solo lectura** sobre un catálogo de libros en memoria.
 
-### Paso 1 · El esquema
+**Qué vas a aprender:** las dos piezas de toda API GraphQL en Spring (el **esquema** y el **controlador**) y a consultarla con GraphiQL y con Bruno.
 
-`src/main/resources/graphql/schema.graphqls`:
+**Proyecto:** artefacto `catalogo` · dependencias *Spring Web* y *Spring for GraphQL*.
+
+```mermaid
+flowchart LR
+    C["Cliente<br/>POST /graphql<br/>{ libros { titulo } }"] --> G["Spring for GraphQL<br/>lee el esquema"]
+    G -- "campo libros" --> M["@QueryMapping libros()"]
+    M --> S[LibroService]
+```
+
+Al terminar tendrás:
+
+```text
+src/main/java/es/dwes/catalogo/
+├── CatalogoApplication.java
+├── Genero.java · Libro.java          Paso 2
+├── LibroService.java                 Paso 2
+└── LibroGraphQlController.java       Paso 3
+src/main/resources/
+├── application.properties
+└── graphql/schema.graphqls           Paso 1
+```
+
+### Paso 1 · El esquema: el contrato
+
+El esquema dice **qué se puede pedir** y **de qué tipo es cada cosa**. Es lo primero que se escribe.
 
 ```graphql
 type Query {
@@ -55,15 +125,36 @@ type Libro {
 enum Genero { NOVELA ENSAYO POESIA }
 ```
 
-### Paso 2 · El modelo y un servicio en memoria
+| Lo que ves | Qué significa |
+|---|---|
+| `type Query { ... }` | Los **puntos de entrada** de lectura: lo que el cliente puede pedir |
+| `libro(id: ID!): Libro` | Un campo con un **argumento** `id` obligatorio que devuelve un `Libro`… **o `null`** (no lleva `!`) |
+| `[Libro!]!` | Una lista que nunca es `null` de libros que nunca son `null` |
+| `type Libro` | Un tipo de **salida**, con sus campos |
+| `enum Genero` | Valores cerrados |
+
+### Paso 2 · El modelo y el servicio
 
 ```java
-public enum Genero { NOVELA, ENSAYO, POESIA }
-
-public record Libro(Long id, String titulo, String autor, int anio, Genero genero) {}
+public enum Genero {
+    NOVELA, ENSAYO, POESIA
+}
 ```
 
 ```java
+/** Los componentes del record se llaman como los campos del esquema. */
+public record Libro(Long id, String titulo, String autor, int anio, Genero genero) {
+}
+```
+
+Los nombres de los componentes del `record` son **los mismos** que los campos del `type Libro`: así GraphQL sabe leerlos solo.
+
+```java
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Optional;
+
 @Service
 public class LibroService {
 
@@ -73,7 +164,9 @@ public class LibroService {
             new Libro(3L, "Campos de Castilla", "Antonio Machado", 1912, Genero.POESIA),
             new Libro(4L, "Meditaciones del Quijote", "José Ortega y Gasset", 1914, Genero.ENSAYO));
 
-    public List<Libro> todos() { return libros; }
+    public List<Libro> todos() {
+        return libros;
+    }
 
     public Optional<Libro> porId(Long id) {
         return libros.stream().filter(l -> l.id().equals(id)).findFirst();
@@ -88,26 +181,42 @@ public class LibroService {
 ### Paso 3 · El controlador
 
 ```java
+import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.stereotype.Controller;
+
+import java.util.List;
+
 @Controller
 public class LibroGraphQlController {
 
     private final LibroService service;
 
-    public LibroGraphQlController(LibroService service) { this.service = service; }
+    public LibroGraphQlController(LibroService service) {
+        this.service = service;
+    }
 
     @QueryMapping
-    public List<Libro> libros() { return service.todos(); }
+    public List<Libro> libros() {
+        return service.todos();
+    }
 
     @QueryMapping
-    public Libro libro(@Argument Long id) { return service.porId(id).orElse(null); }
+    public Libro libro(@Argument Long id) {
+        return service.porId(id).orElse(null);        // el esquema dice "Libro" (sin !): puede ser null
+    }
 
     @QueryMapping
-    public List<Libro> librosPorGenero(@Argument Genero genero) { return service.porGenero(genero); }
+    public List<Libro> librosPorGenero(@Argument Genero genero) {
+        return service.porGenero(genero);
+    }
 }
 ```
 
-!!! note "`@Controller`, no `@RestController`"
-    En GraphQL no hay rutas por método: hay **un** endpoint, `/graphql`, y Spring decide qué método llamar según el **campo** de la consulta.
+- **`@Controller`, no `@RestController`**: no hay rutas. Hay **un** endpoint, `/graphql`, y Spring llama al método según el **campo** pedido.
+- **`@QueryMapping`**: este método resuelve el campo de `Query` **que se llama igual**. `libros()` resuelve `Query.libros`.
+- **`@Argument`**: recoge un argumento del esquema por su nombre. Spring convierte el `ID` (que llega como texto) en `Long` y el `enum` del esquema en el `enum` de Java.
+- Los campos de cada `Libro` (`titulo`, `autor`…) **no** necesitan método: GraphQL los lee del `record`.
 
 ### Paso 4 · Probarlo en GraphiQL
 
@@ -115,6 +224,10 @@ Arranca y abre `http://localhost:8080/graphiql`. Prueba, una a una:
 
 ```graphql
 { libros { titulo } }
+```
+
+```graphql
+{ libros { titulo autor anio genero } }
 ```
 
 ```graphql
@@ -129,42 +242,60 @@ Arranca y abre `http://localhost:8080/graphiql`. Prueba, una a una:
 { libro(id: 99) { titulo } }
 ```
 
-Fíjate en que **cada respuesta trae solo los campos pedidos**, y en que el libro 99 devuelve `"libro": null`. Pulsa el icono del libro (*Docs*) a la izquierda: GraphiQL **lee el esquema** y lo muestra documentado.
+Fíjate en tres cosas:
 
-### Paso 5 · Probarlo con `curl`
+1. **Cada respuesta trae solo los campos pedidos**: la primera y la segunda consulta llaman al mismo método, pero devuelven cosas distintas.
+2. El libro 99 devuelve `"libro": null` **sin error**: el esquema permite `null` (`Libro`, sin `!`).
+3. Pulsa **Docs**: GraphiQL **lee el esquema** y lo muestra documentado. Con **Ctrl+Espacio** dentro de las llaves te propone los campos.
 
-```bash
-curl -s -X POST http://localhost:8080/graphql \
-  -H 'Content-Type: application/json' \
-  -d '{"query":"{ libros { titulo anio } }"}'
-```
+### Paso 5 · Pruébalo con Bruno
 
-Todo va por **`POST /graphql`**, con la consulta dentro de un JSON.
-
-### Paso 6 · Pruébalo con Bruno
-
-Crea una colección `G1` con una petición GraphQL por consulta. Añade además estas, que enseñan cosas nuevas:
+Crea una colección `G1` con una petición GraphQL por cada consulta del paso 4, y añade estas, que enseñan cosas nuevas:
 
 | Petición | Qué enseña |
 |---|---|
-| `{ novelas: librosPorGenero(genero: NOVELA) { titulo } poesia: librosPorGenero(genero: POESIA) { titulo } }` | Los **alias**: el mismo campo dos veces con argumentos distintos |
-| `query PorGenero($g: Genero!) { librosPorGenero(genero: $g) { titulo } }` con variables `{"g": "ENSAYO"}` | Las **variables** |
-| `{ libros { titulo editorial } }` | Error de **validación**: el campo no existe en el esquema y no se llega a Java |
+| `{ novelas: librosPorGenero(genero: NOVELA) { titulo } poesia: librosPorGenero(genero: POESIA) { titulo } }` | Los **alias**: el mismo campo dos veces con argumentos distintos, en una sola petición |
+| `query PorGenero($g: Genero!) { librosPorGenero(genero: $g) { titulo autor } }` con variables `{"g": "ENSAYO"}` | Las **variables**: la consulta es fija y lo que cambia va aparte |
+| `{ libros { titulo editorial } }` | Error de **validación**: `editorial` no existe en el esquema y no se llega a ejecutar Java |
 | `{ librosPorGenero(genero: TEATRO) { titulo } }` | Error de validación: `TEATRO` no es un valor del `enum` |
 
 !!! success "Comprobaciones del G1"
-    - [ ] Las cuatro consultas del paso 4 funcionan en GraphiQL.
+    - [ ] Las cinco consultas del paso 4 funcionan en GraphiQL.
     - [ ] La pestaña *Docs* de GraphiQL muestra el esquema.
-    - [ ] El `curl` devuelve un JSON con `data.libros`.
-    - [ ] La colección de Bruno tiene las consultas del paso 4 y las del paso 6, y todas responden lo esperado.
+    - [ ] La colección de Bruno responde lo esperado, incluidos los dos errores de validación.
+    - [ ] Sabes explicar por qué el libro 99 da `null` y no un error.
 
 ---
 
 ## G2 · Mutaciones y errores
 
-**Objetivo:** escribir datos con **mutaciones**, recibir los datos en un **`input`**, usar **variables** y devolver **errores con tipo**.
+:material-account: **Lo haces tú.** Tienes todo el código: lee la explicación de cada paso antes de copiarlo.
 
-**Dependencias:** *Spring Web*, *Spring for GraphQL*. **Artefacto:** `tareas`.
+**Objetivo:** una lista de tareas en la que, además de leer, se **escriben** datos con **mutaciones**. Los datos de entrada llegan en un **`input`**, se usan **variables** y los errores llegan **con tipo** (`NOT_FOUND`, `BAD_REQUEST`).
+
+**Qué cambia respecto al G1:**
+
+| G1 | G2 |
+|---|---|
+| Solo `type Query` | `type Query` **y** `type Mutation` |
+| Argumentos sueltos (`id`, `genero`) | Un **`input`** con varios campos para crear |
+| Datos fijos | Datos que cambian, en memoria |
+| Un libro que no existe da `null` | Una tarea que no existe da un **error `NOT_FOUND`** |
+
+**Proyecto:** artefacto `tareas` · dependencias *Spring Web* y *Spring for GraphQL*.
+
+Al terminar tendrás:
+
+```text
+src/main/java/es/dwes/tareas/
+├── TareasApplication.java
+├── Prioridad.java · Tarea.java · TareaInput.java     Paso 2
+├── TareaNotFoundException.java                        Paso 2
+├── TareaService.java                                  Paso 3
+├── TareaGraphQlController.java                        Paso 4
+└── ErroresGraphQl.java                                Paso 6
+src/main/resources/graphql/schema.graphqls             Paso 1
+```
 
 ### Paso 1 · El esquema
 
@@ -195,96 +326,152 @@ input TareaInput {
 enum Prioridad { BAJA MEDIA ALTA }
 ```
 
-`pendientes: Boolean = false` y `prioridad: Prioridad = MEDIA` son **valores por defecto**: si el cliente no los envía, valen eso.
+- **`type Mutation`**: los puntos de entrada que **cambian** datos.
+- **`input TareaInput`**: un tipo de **entrada**. Los `type` solo sirven para devolver; para recibir un objeto como argumento hace falta un `input`.
+- **Valores por defecto**: `pendientes: Boolean = false` y `prioridad: Prioridad = MEDIA`. Si el cliente no los envía, valen eso.
+- **`tarea(id: ID!): Tarea!`** ahora lleva `!`: una tarea que no existe **no** puede ser `null`; será un error.
 
 ### Paso 2 · El modelo, el `input` y la excepción
 
 ```java
-public enum Prioridad { BAJA, MEDIA, ALTA }
-
-public record Tarea(Long id, String titulo, Prioridad prioridad, boolean hecha) {
-    Tarea completada() { return new Tarea(id, titulo, prioridad, true); }
+public enum Prioridad {
+    BAJA, MEDIA, ALTA
 }
+```
 
-public record TareaInput(String titulo, Prioridad prioridad) {}
+```java
+public record Tarea(Long id, String titulo, Prioridad prioridad, boolean hecha) {
 
+    Tarea completada() {
+        return new Tarea(id, titulo, prioridad, true);
+    }
+}
+```
+
+Un `record` no se puede modificar. Para completar una tarea, `completada()` devuelve **otra** tarea igual pero con `hecha = true`.
+
+```java
+/** Si el cliente no envía la prioridad, el esquema pone MEDIA. */
+public record TareaInput(String titulo, Prioridad prioridad) {
+}
+```
+
+```java
 public class TareaNotFoundException extends RuntimeException {
-    public TareaNotFoundException(Long id) { super("No existe la tarea " + id); }
+
+    public TareaNotFoundException(Long id) {
+        super("No existe la tarea " + id);
+    }
 }
 ```
 
 ### Paso 3 · El servicio
 
 ```java
+import org.springframework.stereotype.Service;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Las tareas viven en memoria. synchronized: dos peticiones a la vez no se pisan. */
 @Service
 public class TareaService {
 
-    private final Map<Long, Tarea> tareas = new ConcurrentHashMap<>();
-    private final AtomicLong secuencia = new AtomicLong();
+    private final Map<Long, Tarea> tareas = new LinkedHashMap<>();   // id → tarea, en orden de creación
+    private long siguienteId = 1;
 
-    public List<Tarea> todas(boolean soloPendientes) {
+    public synchronized List<Tarea> todas(boolean soloPendientes) {
         return tareas.values().stream()
                 .filter(t -> !soloPendientes || !t.hecha())
-                .sorted(Comparator.comparing(Tarea::id))
                 .toList();
     }
 
-    public Tarea porId(Long id) {
+    public synchronized Tarea porId(Long id) {
         Tarea t = tareas.get(id);
-        if (t == null) throw new TareaNotFoundException(id);
+        if (t == null) {
+            throw new TareaNotFoundException(id);
+        }
         return t;
     }
 
-    public Tarea crear(TareaInput e) {
-        if (e.titulo() == null || e.titulo().isBlank() || e.titulo().length() > 80)
+    public synchronized Tarea crear(TareaInput e) {
+        if (e.titulo() == null || e.titulo().isBlank() || e.titulo().length() > 80) {
             throw new IllegalArgumentException("El título es obligatorio y tiene como mucho 80 caracteres");
-        long id = secuencia.incrementAndGet();
-        Tarea t = new Tarea(id, e.titulo().strip(), e.prioridad(), false);
+        }
+        Tarea t = new Tarea(siguienteId++, e.titulo().strip(), e.prioridad(), false);
+        tareas.put(t.id(), t);
+        return t;
+    }
+
+    public synchronized Tarea completar(Long id) {
+        Tarea t = porId(id).completada();    // los record no cambian: se crea uno nuevo y se sustituye
         tareas.put(id, t);
         return t;
     }
 
-    public Tarea completar(Long id) {
-        Tarea t = porId(id).completada();
-        tareas.put(id, t);
-        return t;
+    public synchronized boolean borrar(Long id) {
+        return tareas.remove(id) != null;
     }
-
-    public boolean borrar(Long id) { return tareas.remove(id) != null; }
 }
 ```
+
+- Un `LinkedHashMap` (un `HashMap` que recuerda el orden de inserción) con id → tarea, y un contador para el siguiente id.
+- **`synchronized`** en todos los métodos: si llegan dos peticiones a la vez (cada una en su hilo), la segunda espera a que acabe la primera. Así no pueden salir dos tareas con el mismo id ni romperse el mapa.
+- Los errores son **excepciones**: `TareaNotFoundException` si no existe, `IllegalArgumentException` si el título no vale.
 
 ### Paso 4 · El controlador
 
 ```java
+import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.stereotype.Controller;
+
+import java.util.List;
+
 @Controller
 public class TareaGraphQlController {
 
     private final TareaService service;
-    public TareaGraphQlController(TareaService service) { this.service = service; }
+
+    public TareaGraphQlController(TareaService service) {
+        this.service = service;
+    }
 
     @QueryMapping
-    public List<Tarea> tareas(@Argument boolean pendientes) { return service.todas(pendientes); }
+    public List<Tarea> tareas(@Argument boolean pendientes) {
+        return service.todas(pendientes);
+    }
 
     @QueryMapping
-    public Tarea tarea(@Argument Long id) { return service.porId(id); }
+    public Tarea tarea(@Argument Long id) {
+        return service.porId(id);
+    }
 
     @MutationMapping
-    public Tarea crearTarea(@Argument TareaInput entrada) { return service.crear(entrada); }
+    public Tarea crearTarea(@Argument TareaInput entrada) {      // el input se convierte en el record por nombre de campo
+        return service.crear(entrada);
+    }
 
     @MutationMapping
-    public Tarea completarTarea(@Argument Long id) { return service.completar(id); }
+    public Tarea completarTarea(@Argument Long id) {
+        return service.completar(id);
+    }
 
     @MutationMapping
-    public boolean borrarTarea(@Argument Long id) { return service.borrar(id); }
+    public boolean borrarTarea(@Argument Long id) {
+        return service.borrar(id);
+    }
 }
 ```
 
-`@Argument TareaInput entrada`: Spring convierte el `input` del esquema en tu `record` **por nombre de campo**.
+- **`@MutationMapping`** es como `@QueryMapping`, pero para los campos de `Mutation`.
+- **`@Argument TareaInput entrada`**: Spring convierte el `input` del esquema en tu `record` **por nombre de campo** (`titulo` → `titulo()`, `prioridad` → `prioridad()`).
 
 ### Paso 5 · Probar con variables
 
-En GraphiQL, escribe la operación:
+En GraphiQL, escribe la operación (con nombre, `Nueva`, y una variable `$e`):
 
 ```graphql
 mutation Nueva($e: TareaInput!) {
@@ -292,19 +479,30 @@ mutation Nueva($e: TareaInput!) {
 }
 ```
 
-y en el panel **Variables**, abajo:
+y en el panel **Variables**:
 
 ```json
 { "e": { "titulo": "Repasar GraphQL", "prioridad": "ALTA" } }
 ```
 
-Crea tres tareas, completa una y consulta `{ tareas(pendientes: true) { titulo } }`.
+Crea tres tareas (una **sin** prioridad: saldrá `MEDIA`), completa una con `mutation { completarTarea(id: 1) { hecha } }` y consulta `{ tareas(pendientes: true) { titulo } }`.
 
 ### Paso 6 · Errores con tipo
 
-Pide `{ tarea(id: 99) { titulo } }`. Sale `INTERNAL_ERROR`: no dice qué ha pasado. Tradúcelo:
+Pide `{ tarea(id: 99) { titulo } }`. Sale un error `INTERNAL_ERROR` con un mensaje genérico: no dice qué ha pasado. Para traducir **nuestras** excepciones a errores con tipo se escribe un **resolutor de excepciones**:
 
 ```java
+import graphql.GraphQLError;
+import graphql.GraphqlErrorBuilder;
+import graphql.schema.DataFetchingEnvironment;
+import org.springframework.graphql.execution.DataFetcherExceptionResolverAdapter;
+import org.springframework.graphql.execution.ErrorType;
+import org.springframework.stereotype.Component;
+
+/**
+ * Traduce nuestras excepciones a errores GraphQL con tipo.
+ * La respuesta HTTP sigue siendo 200: el error va en la lista "errors" del cuerpo.
+ */
 @Component
 public class ErroresGraphQl extends DataFetcherExceptionResolverAdapter {
 
@@ -313,18 +511,22 @@ public class ErroresGraphQl extends DataFetcherExceptionResolverAdapter {
         ErrorType tipo = switch (ex) {
             case TareaNotFoundException e -> ErrorType.NOT_FOUND;
             case IllegalArgumentException e -> ErrorType.BAD_REQUEST;
-            default -> null;
+            default -> null;                       // null: lo trata Spring como INTERNAL_ERROR
         };
-        return tipo == null ? null
-                : GraphqlErrorBuilder.newError(env).errorType(tipo).message(ex.getMessage()).build();
+        if (tipo == null) return null;
+        return GraphqlErrorBuilder.newError(env).errorType(tipo).message(ex.getMessage()).build();
     }
 }
 ```
 
-Repite la consulta: ahora `errors[0].extensions.classification` es `NOT_FOUND` y el mensaje es el tuyo. Prueba también a crear una tarea con título vacío: `BAD_REQUEST`.
+- Spring lo llama **cada vez** que un método del controlador lanza una excepción.
+- El `switch` mira el tipo de excepción y elige el `ErrorType`. Si devuelve `null`, Spring hace lo de siempre (`INTERNAL_ERROR`).
+- `GraphqlErrorBuilder` construye el error con el tipo y **nuestro** mensaje.
+
+Repite la consulta: ahora `errors[0].extensions.classification` es `NOT_FOUND` y el mensaje es el tuyo. Crea una tarea con título vacío: `BAD_REQUEST`.
 
 !!! danger "Mira el código HTTP"
-    En la pestaña **Red** del navegador, la respuesta con error **sigue siendo `200`**. El error va en el cuerpo.
+    En Bruno (o en **F12 → Red**), la respuesta con error **sigue siendo `200`**. El error va dentro, en `errors`.
 
 ### Paso 7 · Pruébalo con Bruno
 
@@ -335,28 +537,29 @@ Colección `G2`, lanzada **en orden** (las tareas viven en memoria: si reinicias
 | 1 | `crearTarea` | `{"e": {"titulo": "Repasar GraphQL", "prioridad": "ALTA"}}` | Tarea 1, `ALTA` |
 | 2 | `crearTarea` | `{"e": {"titulo": "Hacer el G2"}}` | Tarea 2, `MEDIA` (valor por defecto) |
 | 3 | `crearTarea` | `{"e": {"titulo": "Ordenar apuntes", "prioridad": "BAJA"}}` | Tarea 3 |
-| 4 | `completarTarea(id: 1)` | — | `hecha: true` |
-| 5 | `tareas(pendientes: true)` | — | Solo la 2 y la 3 |
-| 6 | `tarea(id: 99)` | — | `NOT_FOUND` |
-| 7 | `crearTarea` | `{"e": {"titulo": "  "}}` | `BAD_REQUEST` |
-| 8 | `crearTarea` | `{"e": {"titulo": "X", "prioridad": "URGENTE"}}` | Error de validación de la variable |
-| 9 | `borrarTarea(id: 3)` | — | `true`; si la repites, `false` |
-
-En todas, el código HTTP es **`200`**.
+| 4 | `tareas` | — | Las tres |
+| 5 | `completarTarea(id: 1)` | — | `hecha: true` |
+| 6 | `tareas(pendientes: true)` | — | Solo la 2 y la 3 |
+| 7 | `tarea(id: 99)` | — | `NOT_FOUND` |
+| 8 | `crearTarea` | `{"e": {"titulo": "  "}}` | `BAD_REQUEST` |
+| 9 | `crearTarea` | `{"e": {"titulo": "X", "prioridad": "URGENTE"}}` | Error de validación de la variable |
+| 10 | `borrarTarea(id: 3)` | — | `true`; si la repites, `false` |
 
 !!! success "Comprobaciones del G2"
     - [ ] Las mutaciones crean, completan y borran.
-    - [ ] Las variables funcionan en GraphiQL.
+    - [ ] Las variables funcionan en GraphiQL y en Bruno.
     - [ ] Una tarea inexistente da `NOT_FOUND` y un título vacío `BAD_REQUEST`, los dos con HTTP `200`.
-    - [ ] Las nueve peticiones de Bruno responden lo esperado.
+    - [ ] Sabes explicar para qué sirve `ErroresGraphQl` y qué pasa si lo quitas.
 
 ---
 
 ## G3 · Relaciones con JPA y el N+1
 
-**Objetivo:** una relación **autor 1—N libros** en base de datos, resuelta con `@SchemaMapping`; **contar** las consultas SQL, ver el **N+1** y arreglarlo con `@BatchMapping`.
+:material-presentation: **Lo hace el profesor en clase.**
 
-**Dependencias:** *Spring Web*, *Spring for GraphQL*, *Spring Data JPA*, *H2 Database*. **Artefacto:** `biblioteca`.
+**Objetivo:** una relación **autor 1—N libros** en base de datos. Primero se resuelve **uno a uno** (`@SchemaMapping`) y se **cuentan** las consultas SQL: aparece el **N+1**. Después se arregla **por lotes** (`@BatchMapping`) y se vuelven a contar.
+
+**Proyecto:** artefacto `biblioteca` · dependencias *Spring Web*, *Spring for GraphQL*, *Spring Data JPA*, *H2 Database* y *PostgreSQL Driver*.
 
 ```mermaid
 erDiagram
@@ -374,52 +577,137 @@ erDiagram
     }
 ```
 
+Al terminar tendrás:
+
+```text
+compose.yaml                               (PostgreSQL con Docker)
+src/main/java/es/dwes/biblioteca/
+├── BibliotecaApplication.java
+├── Autor.java · Libro.java                Paso 2
+├── AutorRepository.java · LibroRepository.java   Paso 2
+├── BibliotecaController.java              Paso 4 · las consultas
+├── ResolutoresUnoAUno.java                Paso 5 · @SchemaMapping
+└── ResolutoresPorLotes.java               Paso 7 · @BatchMapping
+src/main/resources/
+├── application.properties                 Paso 1 (H2)
+├── application-postgres.properties        Paso 9 (PostgreSQL)
+├── data.sql                               Paso 1
+└── graphql/schema.graphqls                Paso 3
+```
+
 ### Paso 1 · Configuración y datos
 
 ```properties
+spring.application.name=biblioteca
+server.port=8080
+# Consola web para escribir consultas: http://localhost:8080/graphiql
 spring.graphql.graphiql.enabled=true
+spring.jpa.open-in-view=false
+# Muestra cada consulta SQL: así se cuentan y se ve el N+1
 spring.jpa.show-sql=true
+# data.sql se ejecuta después de que Hibernate cree las tablas
 spring.jpa.defer-datasource-initialization=true
+spring.h2.console.enabled=true
+spring.datasource.url=jdbc:h2:mem:biblioteca
+
+# Qué resolutores se cargan para Libro.autor y Autor.libros:
+#   lotes      -> @BatchMapping   (2 consultas SQL)
+#   uno-a-uno  -> @SchemaMapping  (N+1 consultas SQL)
+biblioteca.resolutores=lotes
 ```
 
-`src/main/resources/data.sql`: **4 autores y 12 libros** (3 por autor). Por ejemplo:
+- **`show-sql=true`** escribe en la consola cada consulta SQL que se lanza: es lo que vamos a contar.
+- **`defer-datasource-initialization=true`**: `data.sql` se ejecuta **después** de que Hibernate cree las tablas.
+- **`biblioteca.resolutores`** es una propiedad **nuestra**: elige qué versión de los resolutores se carga (paso 8).
+
+`src/main/resources/data.sql`: 4 autores y 12 libros (3 por autor).
 
 ```sql
-INSERT INTO autor (nombre, pais) VALUES ('Carmen Laforet','España'), ('Julio Cortázar','Argentina'),
-                                        ('Gabriela Mistral','Chile'), ('Antonio Machado','España');
+INSERT INTO autor (nombre, pais) VALUES ('Carmen Laforet', 'España'), ('Julio Cortázar', 'Argentina'),
+                                        ('Gabriela Mistral', 'Chile'), ('Antonio Machado', 'España');
+
 INSERT INTO libro (titulo, anio, autor_id) VALUES
- ('Nada',1945,1), ('La isla y los demonios',1952,1), ('La mujer nueva',1955,1),
- ('Rayuela',1963,2), ('Bestiario',1951,2), ('Final del juego',1956,2),
- ('Desolación',1922,3), ('Ternura',1924,3), ('Tala',1938,3),
- ('Soledades',1903,4), ('Campos de Castilla',1912,4), ('Nuevas canciones',1924,4);
+  ('Nada', 1945, 1), ('La isla y los demonios', 1952, 1), ('La mujer nueva', 1955, 1),
+  ('Rayuela', 1963, 2), ('Bestiario', 1951, 2), ('Final del juego', 1956, 2),
+  ('Desolación', 1922, 3), ('Ternura', 1924, 3), ('Tala', 1938, 3),
+  ('Soledades', 1903, 4), ('Campos de Castilla', 1912, 4), ('Nuevas canciones', 1924, 4);
 ```
 
 ### Paso 2 · Entidades y repositorios
 
 ```java
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+
+/** Sin equals/hashCode: @BatchMapping usa estos mismos objetos como claves del mapa. */
 @Entity
 public class Autor {
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
     private String nombre;
     private String pais;
-    // getters
+
+    protected Autor() {
+    }
+
+    public Long getId() { return id; }
+    public String getNombre() { return nombre; }
+    public String getPais() { return pais; }
 }
+```
+
+```java
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 
 @Entity
 public class Libro {
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
     private String titulo;
     private int anio;
-    @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "autor_id")
+    @ManyToOne(fetch = FetchType.LAZY)          // un proxy que YA conoce el id del autor
+    @JoinColumn(name = "autor_id")
     private Autor autor;
-    // getters
-}
 
-public interface AutorRepository extends JpaRepository<Autor, Long> {}
+    protected Libro() {
+    }
+
+    public Long getId() { return id; }
+    public String getTitulo() { return titulo; }
+    public int getAnio() { return anio; }
+    public Autor getAutor() { return autor; }
+}
+```
+
+```java
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface AutorRepository extends JpaRepository<Autor, Long> {
+}
+```
+
+```java
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.Collection;
+import java.util.List;
 
 public interface LibroRepository extends JpaRepository<Libro, Long> {
-    List<Libro> findByAutorId(Long autorId);
-    List<Libro> findByAutorIdIn(Collection<Long> autorIds);
+
+    List<Libro> findByAutorId(Long autorId);                    // uno a uno
+    List<Libro> findByAutorIdIn(Collection<Long> autorIds);     // por lotes
 }
 ```
 
@@ -435,22 +723,28 @@ type Libro {
   id: ID!
   titulo: String!
   anio: Int!
-  autor: Autor!
+  autor: Autor!          # no es un atributo simple: necesita resolutor
 }
 
 type Autor {
   id: ID!
   nombre: String!
   pais: String!
-  libros: [Libro!]!
+  libros: [Libro!]!      # tampoco
 }
 ```
 
-`Libro.autor` y `Autor.libros` **no son atributos simples**: cada uno necesita un resolutor.
+`titulo`, `anio`, `nombre`… son atributos: GraphQL los lee con los *getters*. Pero **`Libro.autor`** y **`Autor.libros`** no se pueden leer así: hay que ir a la base de datos. Cada uno necesita un **resolutor**: un método que diga cómo se obtiene ese campo.
 
-### Paso 4 · Resolutores uno a uno (`@SchemaMapping`)
+### Paso 4 · Las consultas
 
 ```java
+import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.stereotype.Controller;
+
+import java.util.List;
+
+/** Los puntos de entrada. Los campos Libro.autor y Autor.libros van en otra clase. */
 @Controller
 public class BibliotecaController {
 
@@ -462,64 +756,137 @@ public class BibliotecaController {
         this.autores = autores;
     }
 
-    @QueryMapping public List<Libro> libros()  { return libros.findAll(); }
-    @QueryMapping public List<Autor> autores() { return autores.findAll(); }
-
-    @SchemaMapping(typeName = "Libro", field = "autor")
-    public Autor autor(Libro libro) {
-        return autores.findById(libro.getAutor().getId()).orElseThrow();   // una consulta POR libro
+    @QueryMapping
+    public List<Libro> libros() {
+        return libros.findAll();
     }
 
-    @SchemaMapping(typeName = "Autor", field = "libros")
-    public List<Libro> libros(Autor autor) {
-        return libros.findByAutorId(autor.getId());                         // una consulta POR autor
+    @QueryMapping
+    public List<Autor> autores() {
+        return autores.findAll();
     }
 }
 ```
 
-!!! note "Por qué `getAutor().getId()` no hace consulta"
-    El autor es `LAZY`: Hibernate guarda un *proxy* que **ya conoce su id**. Pedir el id no carga el autor; pedir el nombre, sí.
+### Paso 5 · Resolutores uno a uno (`@SchemaMapping`)
 
-### Paso 5 · Contar las consultas
+```java
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
+import org.springframework.stereotype.Controller;
 
-En GraphiQL lanza:
+import java.util.List;
+
+/**
+ * Pasos 4 y 5 del laboratorio: un resolutor que se llama UNA VEZ POR ELEMENTO.
+ * Con 12 libros: 1 consulta de libros + 12 de autores = 13 (el N+1).
+ * Se activa con biblioteca.resolutores=uno-a-uno
+ */
+@Controller
+@ConditionalOnProperty(name = "biblioteca.resolutores", havingValue = "uno-a-uno")
+public class ResolutoresUnoAUno {
+
+    private final LibroRepository libros;
+    private final AutorRepository autores;
+
+    public ResolutoresUnoAUno(LibroRepository libros, AutorRepository autores) {
+        this.libros = libros;
+        this.autores = autores;
+    }
+
+    @SchemaMapping(typeName = "Libro", field = "autor")
+    public Autor autor(Libro libro) {
+        return autores.findById(libro.getAutor().getId()).orElseThrow();     // una consulta POR libro
+    }
+
+    @SchemaMapping(typeName = "Autor", field = "libros")
+    public List<Libro> libros(Autor autor) {
+        return libros.findByAutorId(autor.getId());                          // una consulta POR autor
+    }
+}
+```
+
+- **`@SchemaMapping(typeName = "Libro", field = "autor")`**: este método resuelve el campo `autor` del tipo `Libro`. Recibe **el libro** y devuelve su autor.
+- GraphQL lo llama **una vez por cada libro** de la respuesta.
+- `libro.getAutor().getId()` **no** lanza consulta: la relación es `LAZY` y Hibernate guarda un objeto «de mentira» (*proxy*) que ya conoce el id del autor. Pedir el id no lo carga; pedir el nombre, sí.
+- **`@ConditionalOnProperty`**: esta clase solo se carga si `biblioteca.resolutores=uno-a-uno` (paso 8).
+
+### Paso 6 · Contar las consultas
+
+Pon `biblioteca.resolutores=uno-a-uno`, arranca y lanza en GraphiQL:
 
 ```graphql
 { libros { titulo autor { nombre } } }
 ```
 
-Mira la consola y **cuenta las líneas `Hibernate:`**. Apunta el número en esta tabla. Haz lo mismo con `{ autores { nombre libros { titulo } } }`.
+Mira la consola y **cuenta las líneas `Hibernate:`**. Haz lo mismo con `{ autores { nombre libros { titulo } } }` y con `{ libros { titulo anio } }`.
 
-| Consulta GraphQL | Consultas SQL con `@SchemaMapping` | Con `@BatchMapping` |
+| Consulta GraphQL | `uno-a-uno` (`@SchemaMapping`) | `lotes` (`@BatchMapping`) |
 |---|:-:|:-:|
-| `libros { autor { nombre } }` | ____ | ____ |
-| `autores { libros { titulo } }` | ____ | ____ |
+| `libros { titulo anio }` | ____ | ____ |
+| `libros { titulo autor { nombre } }` | ____ | ____ |
+| `autores { nombre libros { titulo } }` | ____ | ____ |
 
-Con 12 libros deberías ver **1 + 12 = 13** consultas: el **N+1**.
+Con 12 libros deberías ver **1 + 12 = 13**: una consulta para la lista y **una más por cada libro**. Eso es el **N+1**. Con 2000 libros serían 2001. Y la primera consulta, la que no pide el autor, hace **1**: si no se pide un campo, no se resuelve.
 
-### Paso 6 · Arreglarlo con `@BatchMapping`
-
-Sustituye los dos `@SchemaMapping` por:
+### Paso 7 · Resolutores por lotes (`@BatchMapping`)
 
 ```java
-@BatchMapping(typeName = "Libro", field = "autor")
-public Map<Libro, Autor> autor(List<Libro> lista) {
-    Set<Long> ids = lista.stream().map(l -> l.getAutor().getId()).collect(Collectors.toSet());
-    Map<Long, Autor> porId = autores.findAllById(ids).stream()
-            .collect(Collectors.toMap(Autor::getId, a -> a));
-    return lista.stream().collect(Collectors.toMap(l -> l, l -> porId.get(l.getAutor().getId())));
-}
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.stereotype.Controller;
 
-@BatchMapping(typeName = "Autor", field = "libros")
-public Map<Autor, List<Libro>> libros(List<Autor> lista) {
-    Map<Long, Autor> porId = lista.stream().collect(Collectors.toMap(Autor::getId, a -> a));
-    Map<Long, List<Libro>> agrupados = libros.findByAutorIdIn(porId.keySet()).stream()
-            .collect(Collectors.groupingBy(l -> l.getAutor().getId()));
-    return lista.stream().collect(Collectors.toMap(a -> a, a -> agrupados.getOrDefault(a.getId(), List.of())));
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Paso 6 del laboratorio: Spring junta TODOS los elementos y llama UNA vez.
+ * Con 12 libros o con 2000: 2 consultas.
+ * Es la opción por defecto (biblioteca.resolutores=lotes).
+ */
+@Controller
+@ConditionalOnProperty(name = "biblioteca.resolutores", havingValue = "lotes", matchIfMissing = true)
+public class ResolutoresPorLotes {
+
+    private final LibroRepository libros;
+    private final AutorRepository autores;
+
+    public ResolutoresPorLotes(LibroRepository libros, AutorRepository autores) {
+        this.libros = libros;
+        this.autores = autores;
+    }
+
+    @BatchMapping(typeName = "Libro", field = "autor")
+    public Map<Libro, Autor> autor(List<Libro> lista) {
+        Set<Long> ids = lista.stream().map(l -> l.getAutor().getId()).collect(Collectors.toSet());
+        Map<Long, Autor> porId = autores.findAllById(ids).stream()                   // WHERE id IN (...)
+                .collect(Collectors.toMap(Autor::getId, Function.identity()));
+        return lista.stream().collect(Collectors.toMap(l -> l, l -> porId.get(l.getAutor().getId())));
+    }
+
+    @BatchMapping(typeName = "Autor", field = "libros")
+    public Map<Autor, List<Libro>> libros(List<Autor> lista) {
+        Map<Long, Autor> porId = lista.stream().collect(Collectors.toMap(Autor::getId, a -> a));
+        Map<Long, List<Libro>> agrupados = libros.findByAutorIdIn(porId.keySet()).stream()   // WHERE autor_id IN (...)
+                .collect(Collectors.groupingBy(l -> l.getAutor().getId()));
+        return lista.stream().collect(Collectors.toMap(a -> a, a -> agrupados.getOrDefault(a.getId(), List.of())));
+    }
 }
 ```
 
-Repite las dos consultas y completa la tabla. Tienen que salir **2** consultas en cada caso.
+- **`@BatchMapping`** recibe la **lista entera** de libros (o autores) de la respuesta, no uno.
+- Con todos los ids hace **una sola** consulta (`findAllById` → `WHERE id IN (...)`, o `findByAutorIdIn`).
+- Devuelve un **`Map`**: para cada libro, su autor. Spring reparte cada valor a su libro.
+- Las entidades **no** tienen `equals`/`hashCode`: el mapa usa los mismos objetos que entrega Spring, y así vale.
+
+### Paso 8 · Comparar las dos versiones
+
+Cambia a `biblioteca.resolutores=lotes`, reinicia y repite las tres consultas. Completa la tabla del paso 6: tienen que salir **2** consultas en las dos últimas, haya 12 libros o 2000.
+
+No puede haber **dos** resolutores para el mismo campo: por eso `@ConditionalOnProperty` carga solo una de las dos clases.
 
 ```mermaid
 flowchart LR
@@ -533,59 +900,95 @@ flowchart LR
     end
 ```
 
-!!! warning "`equals` y `hashCode` en las entidades"
-    El mapa que devuelve `@BatchMapping` usa la entidad como clave. Con las entidades sin `equals`/`hashCode` vale la identidad del objeto, que es justo lo que se necesita aquí (son los mismos objetos que te pasa Spring). **No** generes un `equals` con todos los campos.
+### Paso 9 · Con PostgreSQL
 
-### Paso 7 · Las dos versiones en el mismo proyecto
-
-Para comparar sin borrar código, deja los dos juegos de resolutores en **dos clases** y elige cuál se carga con una propiedad:
-
-```java
-@Controller
-@ConditionalOnProperty(name = "biblioteca.resolutores", havingValue = "uno-a-uno")
-public class ResolutoresUnoAUno { /* los dos @SchemaMapping del paso 4 */ }
-
-@Controller
-@ConditionalOnProperty(name = "biblioteca.resolutores", havingValue = "lotes", matchIfMissing = true)
-public class ResolutoresPorLotes { /* los dos @BatchMapping del paso 6 */ }
-```
+Añade `application-postgres.properties` y `compose.yaml` como en el W4, con la base de datos `biblioteca`, pero con `ddl-auto=create` y `spring.sql.init.mode=always` (hay `data.sql`):
 
 ```properties
-biblioteca.resolutores=lotes        # o uno-a-uno
+# ------------------------------------------------------------------
+# Perfil "postgres": los datos se guardan en PostgreSQL en vez de en H2.
+#   1. Arranca PostgreSQL:        docker compose up -d
+#   2. Arranca la aplicación:     mvn spring-boot:run -Dspring-boot.run.profiles=postgres
+#      (en IntelliJ: Run > Edit Configurations > Active profiles: postgres)
+# Este fichero se SUMA a application.properties y gana en lo que repite.
+# ------------------------------------------------------------------
+spring.datasource.url=${DB_URL:jdbc:postgresql://localhost:5432/biblioteca}
+spring.datasource.username=${DB_USER:dwes}
+spring.datasource.password=${DB_PASSWORD:dwes}
+
+# En H2 (en memoria) Spring crea las tablas solo; en PostgreSQL hay que decirlo.
+# create: borra y crea las tablas en cada arranque (así data.sql no duplica filas)
+spring.jpa.hibernate.ddl-auto=create
+# data.sql solo se ejecuta sola en bases de datos en memoria (H2). En PostgreSQL hay que pedirlo:
+spring.sql.init.mode=always
+
+# La consola de H2 no tiene sentido con PostgreSQL
+spring.h2.console.enabled=false
 ```
 
-No puede haber **dos** resolutores para el mismo campo: por eso solo se carga una de las dos clases. Las consultas (`libros`, `autores`) se quedan en `BibliotecaController`.
+Arranca PostgreSQL (`docker compose up -d`) y la aplicación con el perfil `postgres`. Repite las consultas del paso 6: el número de consultas es **el mismo**. El N+1 no depende de la base de datos, sino de cómo se escriben los resolutores.
 
-**Pruébalo con Bruno:** guarda en una colección `{ libros { titulo anio } }`, `{ libros { titulo autor { nombre } } }` y `{ autores { nombre libros { titulo } } }`. Lánzalas con cada valor de la propiedad y rellena la tabla del paso 5 mirando la consola. La primera hace **1** consulta en los dos casos: si no pides el autor, no se resuelve.
+### Paso 10 · Pruébalo con Bruno
+
+Colección `G3` con las tres consultas del paso 6 y esta otra, de ida y vuelta: `{ libros { titulo autor { nombre libros { titulo } } } }` (con lotes, **3** consultas). Lánzalas con cada valor de `biblioteca.resolutores`, mirando la consola.
 
 !!! success "Comprobaciones del G3"
-    - [ ] Las dos consultas anidadas funcionan.
-    - [ ] La tabla del paso 5 está completa: 13 → 2 y 5 → 2.
+    - [ ] Las consultas anidadas funcionan.
+    - [ ] La tabla del paso 6 está completa: 13 → 2 y 5 → 2.
     - [ ] Cambiando `biblioteca.resolutores` se pasa de una versión a otra sin tocar el código.
+    - [ ] Funciona igual con H2 y con PostgreSQL.
 
 ---
 
 ## G4 · Suscripciones y filtros
 
-**Objetivo:** un gestor de **incidencias** con un **filtro** de entrada y una **suscripción** que avisa en tiempo real de las incidencias nuevas o cerradas, filtrando por prioridad.
+:material-account: **Lo haces tú.** Tienes todo el código: lee la explicación de cada paso antes de copiarlo.
 
-**Dependencias:** *Spring Web*, *Spring for GraphQL*, *WebSocket*. **Artefacto:** `incidencias`.
+**Objetivo:** un gestor de **incidencias** con un **filtro** de búsqueda y una **suscripción** que avisa **en tiempo real** de las incidencias que se abren o se cierran, filtrando por prioridad.
+
+**Qué es nuevo:**
+
+- Un **`input` de filtro** con campos opcionales.
+- Una **suscripción**: el cliente no recibe **una** respuesta, sino **un flujo** de respuestas, una cada vez que pasa algo. Viaja por **WebSocket**.
+- Un **«altavoz»** (`Sinks.Many`) que conecta «se ha abierto una incidencia» con «los suscritos se enteran».
+
+**Proyecto:** artefacto `incidencias` · dependencias *Spring Web*, *Spring for GraphQL* y *WebSocket*.
 
 ```mermaid
 flowchart LR
     M1["mutation abrirIncidencia"] --> S[IncidenciaService]
     M2["mutation cerrarIncidencia"] --> S
-    S -- "emitir(cambio)" --> K(("Sinks.Many"))
-    K -- "flujo().filter(prioridad)" --> C1["subscription ALTA"]
-    K -- "flujo()" --> C2["subscription (todas)"]
+    S -- "emitir(cambio)" --> K(("AltavozIncidencias<br/>Sinks.Many"))
+    K -- "flujo().filter(ALTA)" --> C1["subscription cambios(prioridad: ALTA)"]
+    K -- "flujo()" --> C2["subscription cambios"]
+```
+
+Al terminar tendrás:
+
+```text
+src/main/java/es/dwes/incidencias/
+├── IncidenciasApplication.java
+├── Prioridad.java · Estado.java · TipoCambio.java                 Paso 3
+├── Incidencia.java · Cambio.java · FiltroIncidencias.java         Paso 3
+├── IncidenciaNotFoundException.java · ErroresGraphQl.java         Paso 3
+├── AltavozIncidencias.java                                        Paso 4
+├── IncidenciaService.java                                         Paso 5
+└── IncidenciaController.java                                      Paso 6
+src/main/resources/graphql/schema.graphqls                         Paso 2
 ```
 
 ### Paso 1 · Configuración
 
 ```properties
+spring.application.name=incidencias
+server.port=8080
+# Consola web para escribir consultas: http://localhost:8080/graphiql
 spring.graphql.graphiql.enabled=true
+# Suscripciones por WebSocket en la misma ruta
 spring.graphql.websocket.path=/graphql
 ```
+
+**`spring.graphql.websocket.path=/graphql`** abre un WebSocket en `/graphql` para las suscripciones (las consultas y mutaciones siguen yendo por `POST /graphql`). Sin esta línea, o sin la dependencia *WebSocket*, las suscripciones no funcionan.
 
 ### Paso 2 · El esquema
 
@@ -627,66 +1030,111 @@ enum Estado { ABIERTA CERRADA }
 enum TipoCambio { ABIERTA CERRADA }
 ```
 
-### Paso 3 · Modelo y «altavoz»
+- **`type Subscription`**: los campos a los que el cliente se **suscribe**. `cambios(prioridad: Prioridad)` tiene el argumento **opcional** (sin `!`): sin él, recibes todos los cambios.
+- **`input FiltroIncidencias`**: todos sus campos son opcionales. El cliente envía solo los que le interesan.
+
+### Paso 3 · El modelo y los errores
 
 ```java
-public enum Prioridad { BAJA, MEDIA, ALTA }
-public enum Estado { ABIERTA, CERRADA }
-public enum TipoCambio { ABIERTA, CERRADA }
-
-public record Incidencia(Long id, String titulo, Prioridad prioridad, Estado estado, String abierta) {}
-public record Cambio(TipoCambio tipo, Incidencia incidencia) {}
-public record FiltroIncidencias(Prioridad prioridad, Estado estado, String texto) {}
-```
-
-```java
-@Component
-public class AltavozIncidencias {
-
-    private final Sinks.Many<Cambio> sink = Sinks.many().multicast().directBestEffort();
-
-    public void emitir(Cambio c) { sink.tryEmitNext(c); }
-
-    public Flux<Cambio> flujo() { return sink.asFlux(); }
+public record Incidencia(Long id, String titulo, Prioridad prioridad, Estado estado, String abierta) {
 }
 ```
 
-`multicast` reparte cada valor a **todos** los suscritos; `directBestEffort` no guarda nada para quien se suscriba tarde.
-
-### Paso 4 · El servicio
+```java
+public record Cambio(TipoCambio tipo, Incidencia incidencia) {
+}
+```
 
 ```java
+/** Todos los campos son opcionales: null significa «no filtres por esto». */
+public record FiltroIncidencias(Prioridad prioridad, Estado estado, String texto) {
+}
+```
+
+Los tres `enum` (`Prioridad`, `Estado`, `TipoCambio`) son como en el esquema. `IncidenciaNotFoundException` y `ErroresGraphQl`, como en el G2 (con `IncidenciaNotFoundException` → `NOT_FOUND`).
+
+### Paso 4 · El altavoz
+
+```java
+import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Sinks;
+
+@Component
+public class AltavozIncidencias {
+
+    // multicast: cada cambio llega a TODOS los suscritos. directBestEffort: no guarda nada para quien llegue tarde.
+    private final Sinks.Many<Cambio> sink = Sinks.many().multicast().directBestEffort();
+
+    public void emitir(Cambio c) {
+        sink.tryEmitNext(c);
+    }
+
+    public Flux<Cambio> flujo() {
+        return sink.asFlux();
+    }
+}
+```
+
+- Un **`Sinks.Many`** es un «altavoz»: por un lado se **emite** (`tryEmitNext`), y por el otro cualquiera puede **escuchar** (`asFlux()`).
+- **`Flux`** es un flujo de valores en el tiempo (de la librería *Reactor*, que trae Spring). Una suscripción GraphQL devuelve un `Flux`: cada valor que emite es un mensaje para el cliente.
+- **`multicast`**: cada cambio llega a **todos** los que escuchan. **`directBestEffort`**: no guarda nada para quien se suscriba tarde.
+
+### Paso 5 · El servicio
+
+```java
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Guarda las incidencias en memoria y EMITE cada cambio por el altavoz.
+ * No sabe si lo escucha una suscripción GraphQL o nadie.
+ * synchronized: dos peticiones a la vez no se pisan (y el altavoz no admite dos emisiones a la vez).
+ */
 @Service
 public class IncidenciaService {
 
-    private final Map<Long, Incidencia> datos = new ConcurrentHashMap<>();
-    private final AtomicLong secuencia = new AtomicLong();
+    private final Map<Long, Incidencia> datos = new LinkedHashMap<>();
+    private long siguienteId = 1;
     private final AltavozIncidencias altavoz;
 
-    public IncidenciaService(AltavozIncidencias altavoz) { this.altavoz = altavoz; }
+    public IncidenciaService(AltavozIncidencias altavoz) {
+        this.altavoz = altavoz;
+    }
 
-    public List<Incidencia> buscar(FiltroIncidencias f) {
+    /** Cada parte del filtro es opcional: si viene a null, no filtra por eso. */
+    public synchronized List<Incidencia> buscar(FiltroIncidencias f) {
         return datos.values().stream()
                 .filter(i -> f == null || f.prioridad() == null || i.prioridad() == f.prioridad())
                 .filter(i -> f == null || f.estado() == null || i.estado() == f.estado())
                 .filter(i -> f == null || f.texto() == null
                         || i.titulo().toLowerCase().contains(f.texto().toLowerCase()))
-                .sorted(Comparator.comparing(Incidencia::id))
                 .toList();
     }
 
-    public Incidencia abrir(String titulo, Prioridad prioridad) {
-        long id = secuencia.incrementAndGet();
-        Incidencia i = new Incidencia(id, titulo, prioridad, Estado.ABIERTA, LocalDateTime.now().withNano(0).toString());
-        datos.put(id, i);
-        altavoz.emitir(new Cambio(TipoCambio.ABIERTA, i));
+    public synchronized Incidencia abrir(String titulo, Prioridad prioridad) {
+        if (titulo == null || titulo.isBlank()) {
+            throw new IllegalArgumentException("El título es obligatorio");
+        }
+        Incidencia i = new Incidencia(siguienteId++, titulo.strip(), prioridad, Estado.ABIERTA,
+                LocalDateTime.now().withNano(0).toString());
+        datos.put(i.id(), i);
+        altavoz.emitir(new Cambio(TipoCambio.ABIERTA, i));        // se avisa DESPUÉS de guardar
         return i;
     }
 
-    public Incidencia cerrar(Long id) {
+    public synchronized Incidencia cerrar(Long id) {
         Incidencia actual = datos.get(id);
-        if (actual == null) throw new IncidenciaNotFoundException(id);
-        if (actual.estado() == Estado.CERRADA) throw new IllegalArgumentException("La incidencia " + id + " ya está cerrada");
+        if (actual == null) {
+            throw new IncidenciaNotFoundException(id);
+        }
+        if (actual.estado() == Estado.CERRADA) {
+            throw new IllegalArgumentException("La incidencia " + id + " ya está cerrada");
+        }
         Incidencia cerrada = new Incidencia(id, actual.titulo(), actual.prioridad(), Estado.CERRADA, actual.abierta());
         datos.put(id, cerrada);
         altavoz.emitir(new Cambio(TipoCambio.CERRADA, cerrada));
@@ -695,14 +1143,22 @@ public class IncidenciaService {
 }
 ```
 
-!!! note "Reutilización"
-    El servicio **emite** cambios; no sabe si los escucha una suscripción GraphQL, un WebSocket o nadie.
+- **`buscar`**: cada `filter` deja pasar la incidencia si esa parte del filtro no viene (`null`) o si coincide.
+- **`abrir`** y **`cerrar`** guardan y **después** emiten el cambio. Si una validación falla, se lanza la excepción **antes** de emitir: a los suscritos no les llega nada.
+- **`synchronized`**, como en el G2: dos peticiones a la vez no se pisan. Además, el altavoz no admite dos emisiones exactamente a la vez, y así nunca ocurre.
 
-Para los errores, `IncidenciaNotFoundException` (como la `TareaNotFoundException` del G2) y el mismo `ErroresGraphQl`: `NOT_FOUND` y `BAD_REQUEST`. Añade también al principio de `abrir` la comprobación de que el título no está vacío.
-
-### Paso 5 · El controlador
+### Paso 6 · El controlador
 
 ```java
+import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.method.annotation.SubscriptionMapping;
+import org.springframework.stereotype.Controller;
+import reactor.core.publisher.Flux;
+
+import java.util.List;
+
 @Controller
 public class IncidenciaController {
 
@@ -715,7 +1171,9 @@ public class IncidenciaController {
     }
 
     @QueryMapping
-    public List<Incidencia> incidencias(@Argument FiltroIncidencias filtro) { return service.buscar(filtro); }
+    public List<Incidencia> incidencias(@Argument FiltroIncidencias filtro) {
+        return service.buscar(filtro);
+    }
 
     @MutationMapping
     public Incidencia abrirIncidencia(@Argument String titulo, @Argument Prioridad prioridad) {
@@ -723,8 +1181,11 @@ public class IncidenciaController {
     }
 
     @MutationMapping
-    public Incidencia cerrarIncidencia(@Argument Long id) { return service.cerrar(id); }
+    public Incidencia cerrarIncidencia(@Argument Long id) {
+        return service.cerrar(id);
+    }
 
+    /** Cada suscriptor recibe su propio flujo, filtrado por la prioridad que pidió (o todo, si no pidió ninguna). */
     @SubscriptionMapping
     public Flux<Cambio> cambios(@Argument Prioridad prioridad) {
         return altavoz.flujo()
@@ -733,18 +1194,24 @@ public class IncidenciaController {
 }
 ```
 
-### Paso 6 · Probar la suscripción
+**`@SubscriptionMapping`** resuelve un campo de `Subscription` y devuelve un `Flux`. Cada cliente que se suscribe recibe **su propio** flujo: el del altavoz, filtrado por la prioridad que pidió.
 
-1. En GraphiQL, **pestaña 1**: `subscription { cambios(prioridad: ALTA) { tipo incidencia { id titulo } } }`. Pulsa ejecutar: se queda **esperando**.
+### Paso 7 · Probar la suscripción en GraphiQL
+
+1. **Pestaña 1** de GraphiQL: `subscription { cambios(prioridad: ALTA) { tipo incidencia { id titulo } } }`. Ejecuta: se queda **esperando**.
 2. **Pestaña 2**: `subscription { cambios { tipo incidencia { titulo prioridad } } }`.
-3. **Pestaña 3**: abre una incidencia `BAJA` y otra `ALTA`, y cierra la `ALTA`.
+3. **Pestaña 3**: abre una incidencia `BAJA` y otra `ALTA`, y cierra la `ALTA`:
+
+    ```graphql
+    mutation { abrirIncidencia(titulo: "El proyector parpadea", prioridad: BAJA) { id } }
+    ```
+
 4. La pestaña 1 solo recibe los cambios de la `ALTA`; la 2, todos.
+5. **F12 → Red → WS**: la suscripción viaja por un **WebSocket** a `/graphql`.
 
-Abre **Red → WS** en el navegador: la suscripción viaja por un **WebSocket** a `/graphql`.
+### Paso 8 · Pruébalo con Bruno (y GraphiQL)
 
-### Paso 7 · Pruébalo con Bruno (y GraphiQL)
-
-Bruno **no** abre suscripciones: déjalas abiertas en GraphiQL (pasos 6.1 y 6.2) y lanza las mutaciones desde Bruno. Así ves que una petición HTTP normal acaba llegando, por WebSocket, a quien escucha.
+Deja las dos suscripciones abiertas en GraphiQL y lanza las mutaciones desde Bruno. Así ves que una petición HTTP normal acaba llegando, por WebSocket, a quien escucha.
 
 | # | Operación | Qué tiene que pasar |
 |:-:|---|---|
@@ -765,13 +1232,15 @@ Bruno **no** abre suscripciones: déjalas abiertas en GraphiQL (pasos 6.1 y 6.2)
 
 ---
 
-## GP1 · Películas y reseñas
+## G5 · Películas y reseñas
 
-:material-signal-cellular-3: **Propuesto · sin guía.** Mismo nivel que el G3. **Artefacto:** `peliculas`. **Dependencias:** *Spring Web*, *Spring for GraphQL*, *Spring Data JPA*, *H2 Database*.
+:material-account: **Lo haces tú, con menos ayuda.** Es el G3 aplicado a otro caso, con un campo que **no está en la base de datos** y un límite de consultas.
+
+**Proyecto:** artefacto `peliculas` · dependencias *Spring Web*, *Spring for GraphQL*, *Spring Data JPA*, *H2 Database* y *PostgreSQL Driver*.
 
 ### El encargo
 
-Una web de cine está rehaciendo su aplicación móvil. La pantalla del catálogo muestra el título y la **nota media** de cada película; la ficha de una película muestra sus **últimas reseñas**. Cada pantalla necesita datos distintos, así que la web quiere una **API GraphQL** en lugar de varios endpoints REST. Hay una condición: la pantalla del catálogo no puede lanzar más de **3 consultas SQL**, tenga 7 películas o 700.
+Una web de cine está rehaciendo su aplicación móvil. La pantalla del catálogo muestra el título y la **nota media** de cada película; la ficha de una película muestra sus **últimas reseñas**. Cada pantalla necesita datos distintos, así que se quiere una **API GraphQL**. Condición: la pantalla del catálogo no puede lanzar más de **3 consultas SQL**, haya 7 películas o 700.
 
 ### El modelo
 
@@ -796,8 +1265,8 @@ erDiagram
 ```
 
 - `Genero`: `DRAMA`, `COMEDIA`, `TERROR`, `ANIMACION`, `CIENCIA_FICCION`.
-- La relación se guarda en `Resena` (`@ManyToOne(fetch = LAZY)`); `Pelicula` **no** necesita una lista de reseñas.
-- `data.sql` con **al menos 7 películas y 20 reseñas**. Una de las películas **sin reseñas** (para ver `notaMedia: null`).
+- La relación se guarda en `Resena` (`@ManyToOne(fetch = FetchType.LAZY)`); `Pelicula` **no** tiene lista de reseñas.
+- `data.sql` con **al menos 7 películas y 20 reseñas**, y una película **sin reseñas** (para ver `notaMedia: null`).
 
 ### El esquema (obligatorio, tal cual)
 
@@ -817,15 +1286,30 @@ type Pelicula {
   anio: Int!
   director: String!
   genero: Genero!
-  resenas: [Resena!]!                 # todas
-  ultimasResenas(n: Int!): [Resena!]! # las n más recientes
-  notaMedia: Float                    # calculada; null si no hay reseñas
+  resenas: [Resena!]!                 # todas (por lotes)
+  ultimasResenas(n: Int!): [Resena!]! # las n más recientes (lleva argumento)
+  notaMedia: Float                    # calculada, no está en la base de datos; null si no hay reseñas
 }
 
-type Resena { id: ID! autor: String! nota: Int! comentario: String! fecha: String! }
+type Resena {
+  id: ID!
+  autor: String!
+  nota: Int!
+  comentario: String!
+  fecha: String!
+}
 
-input FiltroPeliculas { genero: Genero anioMinimo: Int texto: String }
-input ResenaInput { autor: String! nota: Int! comentario: String! }
+input FiltroPeliculas {
+  genero: Genero
+  anioMinimo: Int
+  texto: String
+}
+
+input ResenaInput {
+  autor: String!
+  nota: Int!
+  comentario: String!
+}
 
 enum Genero { DRAMA COMEDIA TERROR ANIMACION CIENCIA_FICCION }
 ```
@@ -834,22 +1318,52 @@ enum Genero { DRAMA COMEDIA TERROR ANIMACION CIENCIA_FICCION }
 
 | Campo | Comportamiento |
 |---|---|
-| `peliculas(filtro)` | Sin filtro, todas. Cada campo del filtro es **opcional** y se combinan con «y»: `genero` exacto, `anio >= anioMinimo`, `texto` contenido en el título sin distinguir mayúsculas |
+| `peliculas(filtro)` | Sin filtro, todas. Cada campo del filtro es **opcional** y se combinan: `genero` exacto, `anio >= anioMinimo`, `texto` contenido en el título sin distinguir mayúsculas |
 | `pelicula(id)` | La película, o `NOT_FOUND` |
 | `Pelicula.resenas` | Todas sus reseñas |
 | `Pelicula.ultimasResenas(n)` | Las `n` más recientes, de la más nueva a la más antigua. `n` entre 1 y 50; si no, `BAD_REQUEST` |
 | `Pelicula.notaMedia` | Media de las notas con **un decimal** (4.25 → 4.3). `null` si no tiene reseñas. **No** es una columna |
-| `anadirResena` | Guarda la reseña con la fecha y hora actuales |
+| `anadirResena` | Guarda la reseña con la fecha y hora actuales. Película inexistente → `NOT_FOUND`; nota fuera de 1–5 o autor/comentario vacíos → `BAD_REQUEST` |
 
-### Reglas de `anadirResena`
+### Los pasos
 
-| Situación | Error |
-|---|---|
-| La película no existe | `NOT_FOUND` |
-| `nota` fuera de 1–5 | `BAD_REQUEST` |
-| `autor` o `comentario` vacíos (o solo espacios) | `BAD_REQUEST` |
+1. **Entidades y `data.sql`.** `Pelicula` y `Resena` como en el G3 (`Libro` y `Autor`), y el `application.properties` del G3 (con `show-sql`).
+2. **Repositorios.** El de reseñas necesita dos consultas: todas las de **varias** películas a la vez (para los lotes) y las *n* más recientes de **una**:
 
-Las validaciones van en el **servicio**, no en el controlador GraphQL.
+    ```java
+    import org.springframework.data.domain.Limit;
+    import org.springframework.data.jpa.repository.JpaRepository;
+
+    import java.util.Collection;
+    import java.util.List;
+
+    public interface ResenaRepository extends JpaRepository<Resena, Long> {
+
+        /** Las reseñas de VARIAS películas en una sola consulta (para @BatchMapping). */
+        List<Resena> findByPeliculaIdIn(Collection<Long> peliculaIds);
+
+        /** Las n más recientes de UNA película. */
+        List<Resena> findByPeliculaIdOrderByFechaDesc(Long peliculaId, Limit limite);
+    }
+    ```
+
+    `Limit` (de Spring Data) le dice a la consulta cuántas filas como mucho: `Limit.of(2)`.
+
+3. **`FiltroPeliculas` y `ResenaInput`** (`record`), **`PeliculaNotFoundException`** y **`ErroresGraphQl`** como en el G2.
+4. **El servicio**: `buscar(filtro)` (puede traer todas con `findAll()` y filtrar con `stream`, como el G4), `porId(id)` y `anadirResena(...)` con sus validaciones. Las validaciones van **aquí**, no en el controlador.
+5. **El controlador.** Las consultas y la mutación, como siempre. Lo interesante son los campos de `Pelicula`:
+    - **`resenas`** y **`notaMedia`**, con **`@BatchMapping`**: los dos cargan las reseñas de **todas** las películas pedidas con `findByPeliculaIdIn(ids)` y las agrupan por película. `notaMedia` devuelve un `Map<Pelicula, Double>`; una película que **no** está en el mapa recibe `null`.
+    - **`ultimasResenas(n)`**, con **`@SchemaMapping`**: `@BatchMapping` **no recibe argumentos** del campo, y este necesita `n`:
+
+        ```java
+        @SchemaMapping(typeName = "Pelicula", field = "ultimasResenas")
+        public List<Resena> ultimasResenas(Pelicula p, @Argument int n) {
+            if (n < 1 || n > 50) throw new IllegalArgumentException("n va de 1 a 50");
+            return resenas.findByPeliculaIdOrderByFechaDesc(p.getId(), Limit.of(n));
+        }
+        ```
+
+6. **PostgreSQL** como en el G3: base de datos `peliculas`, `ddl-auto=create`, `spring.sql.init.mode=always`.
 
 ### Ejemplo
 
@@ -867,27 +1381,24 @@ Las validaciones van en el **servicio**, no en el controlador GraphQL.
 
 ### Pruébalo con Bruno
 
-Colección con: catálogo con `notaMedia`; catálogo con `notaMedia` y `resenas { nota }` (cuenta las consultas en la consola); filtro por género; filtro combinado (`anioMinimo` + `texto`); una película con `ultimasResenas(n: 2)`; añadir una reseña a la película sin reseñas y volver a pedir su `notaMedia`; y los cuatro errores (nota 7, comentario vacío, película inexistente al reseñar y al consultar).
+Colección con: catálogo con `notaMedia`; catálogo con `notaMedia` y `resenas { nota }` (**cuenta las consultas** en la consola: como mucho 3); filtro por género; filtro combinado (`anioMinimo` + `texto`); una película con `ultimasResenas(n: 2)`; añadir una reseña a la película sin reseñas y volver a pedir su `notaMedia`; y los errores (nota 7, comentario vacío, película inexistente al reseñar y al consultar).
 
 ### Criterios de aceptación
 
 - [ ] El esquema es exactamente el del enunciado.
 - [ ] Los filtros funcionan por separado y combinados.
 - [ ] `notaMedia` se actualiza al añadir una reseña y es `null` en la película sin reseñas.
-- [ ] `{ peliculas { titulo notaMedia resenas { nota } } }` hace **como mucho 3** consultas SQL (compruébalo con `spring.jpa.show-sql=true`).
+- [ ] `{ peliculas { titulo notaMedia resenas { nota } } }` hace **como mucho 3** consultas SQL.
 - [ ] Los errores llegan con su tipo y HTTP `200`.
-
-??? tip "Pistas (ábrelas solo si te atascas)"
-    - `resenas` y `notaMedia` con `@BatchMapping`, los dos a partir de `findByPeliculaIdIn(ids)` agrupado por película.
-    - `@BatchMapping` **no recibe argumentos** del campo: `ultimasResenas(n)` va con `@SchemaMapping` y `@Argument int n`. En el repositorio, `findByPeliculaIdOrderByFechaDesc(Long id, Limit limite)`.
-    - En un `@BatchMapping` que devuelve un `Map`, una película que **no** está en el mapa recibe `null`.
-    - Los errores, con un `DataFetcherExceptionResolverAdapter` como en el G2.
+- [ ] Funciona con H2 y con PostgreSQL.
 
 ---
 
-## GP2 · Subasta en vivo
+## G6 · Subasta en vivo
 
-:material-signal-cellular-3: **Propuesto · sin guía.** Mismo nivel que el G4. **Artefacto:** `subasta`. **Dependencias:** *Spring Web*, *Spring for GraphQL*, *WebSocket*. Los datos se guardan **en memoria**.
+:material-account: **Lo haces tú, con menos ayuda.** Es el G4 con reglas de negocio de verdad y un reloj que cierra las subastas solo. Sin base de datos: en memoria.
+
+**Proyecto:** artefacto `subasta` · dependencias *Spring Web*, *Spring for GraphQL* y *WebSocket*.
 
 ### El encargo
 
@@ -914,7 +1425,7 @@ type Query {
 type Mutation {
   crearSubasta(entrada: SubastaInput!): Subasta!
   pujar(subastaId: ID!, postor: String!, cantidad: Int!): Puja!
-  cerrarSubasta(id: ID!): Subasta!
+  cerrarSubasta(id: ID!): Subasta!              # cierre manual (útil para probar sin esperar)
 }
 
 type Subscription {
@@ -930,14 +1441,24 @@ type Subasta {
   mejorPostor: String         # null mientras nadie puje; al cerrar, el ganador
   incrementoMinimo: Int!
   pujaMinima: Int!            # lo mínimo que hay que ofrecer ahora mismo
-  cierre: String!             # fecha y hora de cierre
+  cierre: String!
   estado: EstadoSubasta!
-  pujas: [Puja!]!             # en orden de llegada
+  pujas: [Puja!]!
 }
 
-type Puja { subastaId: ID! postor: String! cantidad: Int! hora: String! }
+type Puja {
+  subastaId: ID!
+  postor: String!
+  cantidad: Int!
+  hora: String!
+}
 
-input SubastaInput { articulo: String! precioSalida: Int! incrementoMinimo: Int! minutos: Int! }
+input SubastaInput {
+  articulo: String!
+  precioSalida: Int!
+  incrementoMinimo: Int!
+  minutos: Int!               # duración: cierra sola al pasar este tiempo
+}
 
 enum EstadoSubasta { ABIERTA CERRADA }
 ```
@@ -953,16 +1474,14 @@ enum EstadoSubasta { ABIERTA CERRADA }
 | La subasta no existe | `NOT_FOUND` |
 | La subasta está cerrada | `BAD_REQUEST` |
 | `cantidad < pujaMinima` | `BAD_REQUEST`, con la puja mínima en el mensaje |
-| El postor es el `mejorPostor` actual (pujaría contra sí mismo) | `BAD_REQUEST` |
+| El postor es el `mejorPostor` actual | `BAD_REQUEST` («No puedes pujar dos veces seguidas») |
 | Todo correcto | Se registra la puja, se actualizan `pujaActual` y `mejorPostor`, y se emite a los suscritos |
 
-`pujaMinima` = `precioSalida` si nadie ha pujado todavía; si no, `pujaActual + incrementoMinimo`.
+`pujaMinima` = `precioSalida` si nadie ha pujado; si no, `pujaActual + incrementoMinimo`.
 
-**Cerrar:** a mano con `cerrarSubasta` (`BAD_REQUEST` si ya estaba cerrada) o automáticamente, cuando un **reloj** (`@Scheduled`, cada segundo) ve que ha pasado su hora de cierre. En los dos casos se emite la subasta por `subastaCerrada`.
+**Cerrar:** a mano con `cerrarSubasta` (`BAD_REQUEST` si ya estaba cerrada) o solo, cuando un **reloj** ve que ha pasado su hora. En los dos casos se emite por `subastaCerrada`.
 
-**Concurrencia:** si dos postores pujan **a la vez** la misma cantidad válida, **solo una** de las dos pujas puede aceptarse; la otra recibe `BAD_REQUEST`.
-
-**Suscripciones:** `pujas(subastaId)` recibe solo las pujas **válidas** de esa subasta; `subastaCerrada` recibe todas las subastas que se cierran.
+**A la vez:** si dos postores pujan **a la vez** la misma cantidad, **solo una** puja se acepta.
 
 ### Ejemplo de una partida
 
@@ -978,10 +1497,76 @@ Subasta 1: precio de salida 100, incremento 10.
 | `cerrarSubasta(id: 1)` | `subastaCerrada` con Ana, 130 | — |
 | Luis, 200 | ✘ «La subasta 1 está cerrada» | — |
 
+### Los pasos
+
+1. **`application.properties`** como el del G4 (GraphiQL y `spring.graphql.websocket.path=/graphql`) y **`@EnableScheduling`** en la aplicación.
+2. **El modelo.** `Puja` y `SubastaInput` son `record`. **`Subasta` también**: cuando llega una puja o se cierra, se crea una subasta **nueva** con los datos cambiados y se guarda en lugar de la vieja (como la `Tarea` del G2). El método `pujaMinima()` del `record` resuelve solo el campo `pujaMinima` del esquema:
+
+    ```java
+    import java.time.LocalDateTime;
+    import java.util.ArrayList;
+    import java.util.List;
+
+    /**
+     * Una subasta. Es un record: no cambia nunca. Cuando llega una puja o se cierra,
+     * se crea una subasta NUEVA con los datos actualizados y se guarda en lugar de la vieja.
+     */
+    public record Subasta(Long id, String articulo, int precioSalida, int incrementoMinimo, LocalDateTime cierre,
+                          int pujaActual, String mejorPostor, EstadoSubasta estado, List<Puja> pujas) {
+
+        static Subasta nueva(Long id, SubastaInput e) {
+            return new Subasta(id, e.articulo().strip(), e.precioSalida(), e.incrementoMinimo(),
+                    LocalDateTime.now().withNano(0).plusMinutes(e.minutos()),
+                    e.precioSalida(), null, EstadoSubasta.ABIERTA, List.of());
+        }
+
+        /** Campo pujaMinima del esquema: la primera puja puede ser el precio de salida; después, actual + incremento. */
+        public int pujaMinima() {
+            return mejorPostor == null ? precioSalida : pujaActual + incrementoMinimo;
+        }
+
+        boolean abierta() {
+            return estado == EstadoSubasta.ABIERTA;
+        }
+
+        Subasta conPuja(Puja p) {
+            List<Puja> nuevas = new ArrayList<>(pujas);
+            nuevas.add(p);
+            return new Subasta(id, articulo, precioSalida, incrementoMinimo, cierre,
+                    p.cantidad(), p.postor(), estado, List.copyOf(nuevas));
+        }
+
+        Subasta cerrada() {
+            return new Subasta(id, articulo, precioSalida, incrementoMinimo, cierre,
+                    pujaActual, mejorPostor, EstadoSubasta.CERRADA, pujas);
+        }
+    }
+    ```
+
+3. **Errores:** `SubastaNotFoundException` y `ErroresGraphQl` como en el G2.
+4. **El servicio**, en memoria, con **dos altavoces** (uno para pujas y otro para cierres) y **todos sus métodos `synchronized`**: así, si dos postores pujan a la vez, la segunda puja espera y se comprueba con la subasta ya actualizada. El método clave:
+
+    ```java
+    public synchronized Puja pujar(Long id, String postor, int cantidad) {
+        Subasta s = porId(id);                                       // NOT_FOUND
+        if (!s.abierta()) throw new IllegalArgumentException("La subasta " + id + " está cerrada");
+        if (cantidad < s.pujaMinima()) throw new IllegalArgumentException("La puja mínima es " + s.pujaMinima());
+        if (postor.equals(s.mejorPostor())) throw new IllegalArgumentException("No puedes pujar dos veces seguidas");
+        Puja p = new Puja(id, postor, cantidad, LocalDateTime.now().withNano(0).toString());
+        subastas.put(id, s.conPuja(p));
+        pujas.tryEmitNext(p);              // se emite DESPUÉS de validar: las inválidas no llegan a nadie
+        return p;
+    }
+    ```
+
+    Las pujas de **una** subasta son las del altavoz filtradas: `pujas.asFlux().filter(p -> p.subastaId().equals(id))`.
+5. **El reloj**, como el del W5 pero cada segundo (`@Scheduled(fixedRate = 1000)`), llamando a un `cerrarVencidas()` del servicio que cierra y emite las que hayan pasado su hora.
+6. **El controlador**: dos `@QueryMapping`, tres `@MutationMapping` y dos `@SubscriptionMapping`.
+
 ### Pruébalo
 
 - **GraphiQL**: dos pestañas con `subscription { pujas(subastaId: 1) { postor cantidad } }` y otra con `subscription { subastaCerrada { articulo mejorPostor pujaActual } }`.
-- **Bruno**: una colección con la creación, la partida del ejemplo (en ese orden), la consulta de la subasta con sus pujas, `subastas(estado: CERRADA)`, una subasta inexistente y una creación inválida.
+- **Bruno**: una colección con la creación, la partida del ejemplo (en ese orden), la subasta con sus pujas, `subastas(estado: CERRADA)`, una subasta inexistente y una creación inválida.
 
 ### Criterios de aceptación
 
@@ -989,10 +1574,4 @@ Subasta 1: precio de salida 100, incremento 10.
 - [ ] Las dos pestañas suscritas a la subasta 1 reciben las pujas válidas lanzadas desde Bruno, y **ninguna** inválida.
 - [ ] La partida del ejemplo da exactamente esos resultados.
 - [ ] Al cerrar (a mano o al pasar la hora) llega `subastaCerrada` con el ganador.
-- [ ] La comprobación y el registro de una puja están protegidos frente a pujas simultáneas.
-
-??? tip "Pistas (ábrelas solo si te atascas)"
-    - Dos `Sinks.many().multicast().directBestEffort()`: uno para pujas y otro para cierres. La suscripción `pujas` filtra con `.filter(p -> p.subastaId().equals(id))`.
-    - Emite la puja **después** de validarla y registrarla: así una puja inválida nunca llega a nadie.
-    - Concurrencia: `synchronized (subasta) { comprobar y registrar }`, o un `ReentrantLock` por subasta.
-    - `@EnableScheduling` en la aplicación; el reloj, en una clase aparte que llama al servicio.
+- [ ] Los métodos del servicio están protegidos frente a pujas simultáneas.

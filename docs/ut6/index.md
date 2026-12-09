@@ -8,7 +8,7 @@
 
 ## Cómo está organizada
 
-La unidad tiene **dos partes** para cada tema: primero la **teoría**, con los conceptos, diagramas y ejemplos cortos, y después los **laboratorios**, paso a paso, del más sencillo al más complicado. Al final de cada bloque hay **dos laboratorios propuestos**, del mismo nivel que los últimos, que haces tú sin guía.
+La unidad tiene **dos partes** para cada tema: primero la **teoría**, con los conceptos, diagramas y ejemplos cortos, y después **seis laboratorios**, cada uno un proyecto Spring Boot pequeño. Se alternan: uno lo hace el **profesor en clase** y el siguiente lo haces **tú**, aplicando lo mismo a otro caso. Los dos últimos de cada bloque los haces tú con un enunciado y los pasos, pero sin todo el código.
 
 ```mermaid
 flowchart LR
@@ -28,10 +28,12 @@ flowchart LR
 
 Cada laboratorio es un **proyecto Spring Boot pequeño y nuevo**: no se arrastra código de uno a otro.
 
-| Bloque | Sencillos (guiados) | Más complicados (guiados) | Propuestos (sin guía) |
+| Bloque | Lo hace el profesor | Lo haces tú (con todo el código) | Lo haces tú (con enunciado y pasos) |
 |---|---|---|---|
-| [**WebSockets**](03-laboratorios-websockets.md) | W1 · Eco · W2 · Chat con difusión | W3 · Chat por salas con STOMP · W4 · Avisos en vivo de una API REST | WP1 · Marcador en directo · WP2 · Votación en directo |
-| [**GraphQL**](04-laboratorios-graphql.md) | G1 · Primer esquema y consultas · G2 · Mutaciones y errores | G3 · Relaciones con JPA y el N+1 · G4 · Suscripciones y filtros | GP1 · Películas y reseñas · GP2 · Subasta en vivo |
+| [**WebSockets**](03-laboratorios-websockets.md) | W1 · Eco · W3 · Chat por salas con STOMP | W2 · Chat con difusión · W4 · Avisos en vivo de una API REST | W5 · Marcador en directo · W6 · Votación en directo |
+| [**GraphQL**](04-laboratorios-graphql.md) | G1 · Primer esquema y consultas · G3 · Relaciones con JPA y el N+1 | G2 · Mutaciones y errores · G4 · Suscripciones y filtros | G5 · Películas y reseñas · G6 · Subasta en vivo |
+
+Los laboratorios con base de datos (W4, W5, G3 y G5) funcionan con **H2** y con **PostgreSQL**. El JavaScript de las páginas de prueba está explicado al principio de los [laboratorios de WebSockets](03-laboratorios-websockets.md#el-javascript-que-vas-a-usar).
 
 !!! success "Un servicio, varios transportes"
     ```mermaid
@@ -54,6 +56,7 @@ Cada laboratorio es un **proyecto Spring Boot pequeño y nuevo**: no se arrastra
 | **Spring Boot** | 3.5.x | Todos los laboratorios ([start.spring.io](https://start.spring.io), Maven, Java 21) |
 | **IntelliJ IDEA** o VS Code | La de la UT4 | |
 | **Bruno** | Actual | Peticiones **REST** y **GraphQL**, guardadas en colecciones |
+| **Docker** (o PostgreSQL instalado) | Actual | PostgreSQL para los laboratorios con base de datos |
 | **Navegador** | Cualquiera moderno | Las páginas de prueba, **GraphiQL** y las herramientas de desarrollo (pestaña **Red → WS**) |
 
 ---
@@ -76,21 +79,21 @@ Marca cada casilla cuando puedas hacerlo **sin mirar los apuntes**.
 
 | Sesión | Contenido |
 |:-:|---|
-| 1 | Teoría · WebSockets §1.1–1.3 (polling, SSE, WebSocket, el `101`, WebSocket directo) |
-| 2 | **W1** |
-| 3 | **W2** |
-| 4 | Teoría · WebSockets §1.4–1.7 (STOMP, eventos, cliente en el navegador) |
-| 5 | **W3** |
-| 6 | **W4** |
-| 7 | **WP1** |
-| 8 | **WP2** |
-| 9 | Teoría · GraphQL §2.1–2.4 (el problema, el esquema, las operaciones, Spring for GraphQL) |
-| 10 | **G1** |
-| 11 | **G2** · Teoría §2.6 (errores con significado) |
-| 12 | Teoría · GraphQL §2.5 (el N+1) |
-| 13 | **G3** |
-| 14 | Teoría · GraphQL §2.7 (suscripciones) · **G4** |
-| 15 | **G4** (final) |
-| 16 | **GP1** |
-| 17 | **GP2** |
+| 1 | Teoría · WebSockets §1.1–1.3 (polling, SSE, WebSocket, el `101`, WebSocket directo) · El JavaScript de los laboratorios |
+| 2 | **W1** (el profesor) · empiezas el **W2** |
+| 3 | **W2** (tú) |
+| 4 | Teoría · WebSockets §1.4–1.7 (STOMP, eventos, cliente en el navegador) · **W3** (el profesor) |
+| 5 | **W4** (tú) · H2 y PostgreSQL |
+| 6 | **W4** (final) |
+| 7 | **W5** (tú) |
+| 8 | **W6** (tú) |
+| 9 | Teoría · GraphQL §2.1–2.4 (el problema, el esquema, las operaciones, Spring for GraphQL) · **G1** (el profesor) |
+| 10 | **G2** (tú) · Teoría §2.6 (errores con significado) |
+| 11 | Teoría · GraphQL §2.5 (el N+1) · **G3** (el profesor) |
+| 12 | **G3** con PostgreSQL · Teoría §2.7 (suscripciones) |
+| 13 | **G4** (tú) |
+| 14 | **G4** (final) |
+| 15 | **G5** (tú) |
+| 16 | **G5** (final) |
+| 17 | **G6** (tú) |
 | 18 | Repaso: WebSockets y GraphQL sobre el mismo servicio |
