@@ -2,7 +2,7 @@
 
 ## Cómo se trabajan
 
-Igual que en WebSockets: **seis laboratorios**, alternando uno que hace el profesor en clase con uno que haces tú. Lo **imprescindible** de cada uno está marcado y lo demás son **ampliaciones**; en el **G5** partes de un **proyecto base**, y el **G6** es **opcional**.
+Igual que en WebSockets: **seis laboratorios**, alternando uno que hace el profesor en clase con uno que haces tú. En el **G5** partes de un **proyecto base**, y el **G6** es **opcional**.
 
 | Lab | Quién lo hace | Nivel | Qué se practica |
 |---|---|:-:|---|
@@ -69,7 +69,7 @@ Guarda las peticiones de cada laboratorio en una colección, **en orden**: es tu
 
 ### Bases de datos
 
-Los laboratorios con base de datos (**G3** y **G5**) funcionan con **H2** (por defecto) y, como ampliación, con **PostgreSQL** (perfil `postgres`), exactamente igual que el W4: mira [Bases de datos: H2 y PostgreSQL](03-laboratorios-websockets.md#bases-de-datos-h2-y-postgresql). La diferencia es que aquí hay un `data.sql` con datos de ejemplo, así que en el perfil `postgres` se usa `ddl-auto=create` (las tablas se recrean en cada arranque y `data.sql` no duplica filas) y `spring.sql.init.mode=always` (para que `data.sql` se ejecute también en PostgreSQL).
+Los laboratorios con base de datos (**G3** y **G5**) funcionan con **H2** (por defecto) y con **PostgreSQL** (perfil `postgres`), exactamente igual que el W4: mira [Bases de datos: H2 y PostgreSQL](03-laboratorios-websockets.md#bases-de-datos-h2-y-postgresql). La diferencia es que aquí hay un `data.sql` con datos de ejemplo, así que en el perfil `postgres` se usa `ddl-auto=create` (las tablas se recrean en cada arranque y `data.sql` no duplica filas) y `spring.sql.init.mode=always` (para que `data.sql` se ejecute también en PostgreSQL).
 
 ---
 
@@ -592,7 +592,7 @@ src/main/java/es/dwes/biblioteca/
 └── ResolutoresPorLotes.java               Paso 7 · @BatchMapping
 src/main/resources/
 ├── application.properties                 Paso 1 (H2)
-├── application-postgres.properties        Ampliación (PostgreSQL)
+├── application-postgres.properties        Paso 9 (PostgreSQL)
 ├── data.sql                               Paso 1
 └── graphql/schema.graphqls                Paso 3
 ```
@@ -902,7 +902,7 @@ flowchart LR
     end
 ```
 
-### Ampliación · Con PostgreSQL
+### Paso 9 · Con PostgreSQL
 
 Añade `application-postgres.properties` y `compose.yaml` como en el W4, con la base de datos `biblioteca`, pero con `ddl-auto=create` y `spring.sql.init.mode=always` (hay `data.sql`):
 
@@ -930,7 +930,7 @@ spring.h2.console.enabled=false
 
 Arranca PostgreSQL (`docker compose up -d`) y la aplicación con el perfil `postgres`. Repite las consultas del paso 6: el número de consultas es **el mismo**. El N+1 no depende de la base de datos, sino de cómo se escriben los resolutores.
 
-### Paso 9 · Pruébalo con Bruno
+### Paso 10 · Pruébalo con Bruno
 
 Colección `G3` con las tres consultas del paso 6 y esta otra, de ida y vuelta: `{ libros { titulo autor { nombre libros { titulo } } } }` (con lotes, **3** consultas). Lánzalas con cada valor de `biblioteca.resolutores`, mirando la consola.
 
@@ -1262,9 +1262,6 @@ erDiagram
     }
 ```
 
-!!! info "Lo imprescindible y las ampliaciones"
-    **Imprescindible:** pasos 1 a 3 (`resenas` y `notaMedia` por lotes, y contar las consultas). **Ampliaciones:** `ultimasResenas(n)` (A1) y PostgreSQL (A2).
-
 ### Paso 0 · El proyecto base
 
 Descarga **[ut6-g5-peliculas-base.zip](../archivos/ut6/ut6-g5-peliculas-base.zip)**. Ya tiene:
@@ -1288,8 +1285,7 @@ Descarga **[ut6-g5-peliculas-base.zip](../archivos/ut6/ut6-g5-peliculas-base.zip
       anio: Int!
       director: String!
       genero: Genero!
-      resenas: [Resena!]!                 # todas (por lotes)
-      ultimasResenas(n: Int!): [Resena!]! # las n más recientes (lleva argumento)
+      resenas: [Resena!]!                 # sus reseñas (por lotes)
       notaMedia: Float                    # calculada, no está en la base de datos; null si no hay reseñas
     }
 
@@ -1318,10 +1314,9 @@ Descarga **[ut6-g5-peliculas-base.zip](../archivos/ut6/ut6-g5-peliculas-base.zip
 
 - El servicio (filtro, buscar por id y `anadirResena` con sus validaciones) y `ErroresGraphQl`.
 - En `PeliculaGraphQlController`, las consultas `peliculas` y `pelicula` y la mutación `anadirResena`, y tres `TODO G5`.
-- El repositorio de reseñas, con las dos consultas que vas a necesitar:
+- El repositorio de reseñas, con la consulta que vas a necesitar: las reseñas de **varias** películas a la vez.
 
     ```java
-    import org.springframework.data.domain.Limit;
     import org.springframework.data.jpa.repository.JpaRepository;
 
     import java.util.Collection;
@@ -1331,9 +1326,6 @@ Descarga **[ut6-g5-peliculas-base.zip](../archivos/ut6/ut6-g5-peliculas-base.zip
 
         /** Las reseñas de VARIAS películas en una sola consulta (para @BatchMapping). */
         List<Resena> findByPeliculaIdIn(Collection<Long> peliculaIds);
-
-        /** Las n más recientes de UNA película. */
-        List<Resena> findByPeliculaIdOrderByFechaDesc(Long peliculaId, Limit limite);
     }
     ```
 
@@ -1398,42 +1390,20 @@ Lanza `{ peliculas { titulo notaMedia resenas { nota } } }` y cuenta las líneas
 mutation { anadirResena(peliculaId: 7, entrada: { autor: "Iván", nota: 4, comentario: "Inquietante." }) { id } }
 ```
 
-### Ampliación 1 · Las últimas reseñas
-
-`ultimasResenas(n)` lleva un **argumento**, y **`@BatchMapping` no recibe argumentos** del campo. Por eso va con `@SchemaMapping` (una consulta por película, como en la primera versión del G3):
-
-```java
-@SchemaMapping(typeName = "Pelicula", field = "ultimasResenas")
-public List<Resena> ultimasResenas(Pelicula p, @Argument int n) {
-    if (n < 1 || n > 50) throw new IllegalArgumentException("n va de 1 a 50");
-    return resenas.findByPeliculaIdOrderByFechaDesc(p.getId(), Limit.of(n));
-}
-```
-
-`Limit.of(n)` le dice a la consulta cuántas filas como mucho. Prueba `{ pelicula(id: 6) { titulo notaMedia ultimasResenas(n: 2) { autor nota fecha } } }`:
-
-```json
-{ "data": { "pelicula": {
-    "titulo": "Mar adentro", "notaMedia": 4.0,
-    "ultimasResenas": [
-      { "autor": "Rubén", "nota": 3, "fecha": "2025-06-01T17:10" },
-      { "autor": "Paula", "nota": 4, "fecha": "2025-04-02T21:00" } ] } } }
-```
-
-### Ampliación 2 · Con PostgreSQL
+### Paso 4 · Con PostgreSQL
 
 El proyecto base ya trae el perfil `postgres` (base de datos `peliculas`, `ddl-auto=create` y `spring.sql.init.mode=always`) y `compose.yaml`. El número de consultas es el mismo.
 
 ### Pruébalo con Bruno
 
-La colección `bruno/g5-peliculas.json` del proyecto base trae: catálogo con `notaMedia`; catálogo con reseñas; filtros; una película con `ultimasResenas`; añadir una reseña; y los errores (nota 7, comentario vacío, película inexistente).
+La colección `bruno/g5-peliculas.json` del proyecto base trae: catálogo con `notaMedia`; catálogo con reseñas; filtros; una película con sus reseñas; añadir una reseña; y los errores (nota 7, comentario vacío, película inexistente).
 
 ### Criterios de aceptación
 
 - [ ] `{ peliculas { titulo resenas { nota } } }` funciona.
 - [ ] `notaMedia` tiene un decimal, se actualiza al añadir una reseña y es `null` en la película sin reseñas.
 - [ ] `{ peliculas { titulo notaMedia resenas { nota } } }` hace **como mucho 3** consultas SQL.
-- [ ] *(Ampliación 1)* `ultimasResenas(n)` devuelve las `n` más recientes, y `n = 0` da `BAD_REQUEST`.
+- [ ] Funciona con H2 y con PostgreSQL.
 
 ---
 
