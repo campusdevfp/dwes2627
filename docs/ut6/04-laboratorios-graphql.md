@@ -2,7 +2,7 @@
 
 ## Cómo se trabajan
 
-Igual que en WebSockets: **seis laboratorios**, cada uno un proyecto Spring Boot nuevo, alternando uno que hace el profesor en clase con uno que haces tú.
+Igual que en WebSockets: **seis laboratorios**, alternando uno que hace el profesor en clase con uno que haces tú. Lo **imprescindible** de cada uno está marcado y lo demás son **ampliaciones**; en el **G5** partes de un **proyecto base**, y el **G6** es **opcional**.
 
 | Lab | Quién lo hace | Nivel | Qué se practica |
 |---|---|:-:|---|
@@ -10,8 +10,8 @@ Igual que en WebSockets: **seis laboratorios**, cada uno un proyecto Spring Boot
 | [G2 · Mutaciones y errores](#g2-mutaciones-y-errores) | :material-account: **Tú** | Sencillo | `input`, `@MutationMapping`, variables, errores con tipo |
 | [G3 · Relaciones con JPA y el N+1](#g3-relaciones-con-jpa-y-el-n1) | :material-presentation: El profesor, en clase | Medio | `@SchemaMapping`, contar consultas, `@BatchMapping` · **H2 y PostgreSQL** |
 | [G4 · Suscripciones y filtros](#g4-suscripciones-y-filtros) | :material-account: **Tú** | Medio | `input` de filtro, `Sinks.Many`, `@SubscriptionMapping` |
-| [G5 · Películas y reseñas](#g5-peliculas-y-resenas) | :material-account: **Tú**, con menos ayuda | Medio | Lo del G3 con un campo calculado · **H2 y PostgreSQL** |
-| [G6 · Subasta en vivo](#g6-subasta-en-vivo) | :material-account: **Tú**, con menos ayuda | Medio | Lo del G4 con reglas de negocio y un reloj |
+| [G5 · Películas y reseñas](#g5-peliculas-y-resenas) | :material-account: **Tú**, con proyecto base | Medio | Lo del G3 con un campo calculado · **H2 y PostgreSQL** |
+| [G6 · Subasta en vivo](#g6-subasta-en-vivo) | :material-star-outline: **Opcional** | Avanzado | Lo del G4 con reglas de negocio y un reloj |
 
 !!! abstract "Antes de empezar cada laboratorio"
     1. Crea el proyecto en [start.spring.io](https://start.spring.io): **Maven**, **Java 21**, **Spring Boot 3.5.x**, grupo `es.dwes`, el artefacto y las dependencias que indique el laboratorio. La de GraphQL se llama **Spring for GraphQL**.
@@ -69,7 +69,7 @@ Guarda las peticiones de cada laboratorio en una colección, **en orden**: es tu
 
 ### Bases de datos
 
-Los laboratorios con base de datos (**G3** y **G5**) funcionan con **H2** (por defecto) y con **PostgreSQL** (perfil `postgres`), exactamente igual que el W4: mira [Bases de datos: H2 y PostgreSQL](03-laboratorios-websockets.md#bases-de-datos-h2-y-postgresql). La diferencia es que aquí hay un `data.sql` con datos de ejemplo, así que en el perfil `postgres` se usa `ddl-auto=create` (las tablas se recrean en cada arranque y `data.sql` no duplica filas) y `spring.sql.init.mode=always` (para que `data.sql` se ejecute también en PostgreSQL).
+Los laboratorios con base de datos (**G3** y **G5**) funcionan con **H2** (por defecto) y, como ampliación, con **PostgreSQL** (perfil `postgres`), exactamente igual que el W4: mira [Bases de datos: H2 y PostgreSQL](03-laboratorios-websockets.md#bases-de-datos-h2-y-postgresql). La diferencia es que aquí hay un `data.sql` con datos de ejemplo, así que en el perfil `postgres` se usa `ddl-auto=create` (las tablas se recrean en cada arranque y `data.sql` no duplica filas) y `spring.sql.init.mode=always` (para que `data.sql` se ejecute también en PostgreSQL).
 
 ---
 
@@ -508,19 +508,21 @@ public class ErroresGraphQl extends DataFetcherExceptionResolverAdapter {
 
     @Override
     protected GraphQLError resolveToSingleError(Throwable ex, DataFetchingEnvironment env) {
-        ErrorType tipo = switch (ex) {
-            case TareaNotFoundException e -> ErrorType.NOT_FOUND;
-            case IllegalArgumentException e -> ErrorType.BAD_REQUEST;
-            default -> null;                       // null: lo trata Spring como INTERNAL_ERROR
-        };
-        if (tipo == null) return null;
+        ErrorType tipo;
+        if (ex instanceof TareaNotFoundException) {
+            tipo = ErrorType.NOT_FOUND;
+        } else if (ex instanceof IllegalArgumentException) {
+            tipo = ErrorType.BAD_REQUEST;
+        } else {
+            return null;                       // null: lo trata Spring como INTERNAL_ERROR
+        }
         return GraphqlErrorBuilder.newError(env).errorType(tipo).message(ex.getMessage()).build();
     }
 }
 ```
 
 - Spring lo llama **cada vez** que un método del controlador lanza una excepción.
-- El `switch` mira el tipo de excepción y elige el `ErrorType`. Si devuelve `null`, Spring hace lo de siempre (`INTERNAL_ERROR`).
+- Los `if` miran **de qué clase** es la excepción con `instanceof` y eligen el `ErrorType`. Si no es ninguna nuestra, se devuelve `null` y Spring hace lo de siempre (`INTERNAL_ERROR`).
 - `GraphqlErrorBuilder` construye el error con el tipo y **nuestro** mensaje.
 
 Repite la consulta: ahora `errors[0].extensions.classification` es `NOT_FOUND` y el mensaje es el tuyo. Crea una tarea con título vacío: `BAD_REQUEST`.
@@ -590,7 +592,7 @@ src/main/java/es/dwes/biblioteca/
 └── ResolutoresPorLotes.java               Paso 7 · @BatchMapping
 src/main/resources/
 ├── application.properties                 Paso 1 (H2)
-├── application-postgres.properties        Paso 9 (PostgreSQL)
+├── application-postgres.properties        Ampliación (PostgreSQL)
 ├── data.sql                               Paso 1
 └── graphql/schema.graphqls                Paso 3
 ```
@@ -900,7 +902,7 @@ flowchart LR
     end
 ```
 
-### Paso 9 · Con PostgreSQL
+### Ampliación · Con PostgreSQL
 
 Añade `application-postgres.properties` y `compose.yaml` como en el W4, con la base de datos `biblioteca`, pero con `ddl-auto=create` y `spring.sql.init.mode=always` (hay `data.sql`):
 
@@ -928,7 +930,7 @@ spring.h2.console.enabled=false
 
 Arranca PostgreSQL (`docker compose up -d`) y la aplicación con el perfil `postgres`. Repite las consultas del paso 6: el número de consultas es **el mismo**. El N+1 no depende de la base de datos, sino de cómo se escriben los resolutores.
 
-### Paso 10 · Pruébalo con Bruno
+### Paso 9 · Pruébalo con Bruno
 
 Colección `G3` con las tres consultas del paso 6 y esta otra, de ida y vuelta: `{ libros { titulo autor { nombre libros { titulo } } } }` (con lotes, **3** consultas). Lánzalas con cada valor de `biblioteca.resolutores`, mirando la consola.
 
@@ -1234,15 +1236,11 @@ Deja las dos suscripciones abiertas en GraphiQL y lanza las mutaciones desde Bru
 
 ## G5 · Películas y reseñas
 
-:material-account: **Lo haces tú, con menos ayuda.** Es el G3 aplicado a otro caso, con un campo que **no está en la base de datos** y un límite de consultas.
-
-**Proyecto:** artefacto `peliculas` · dependencias *Spring Web*, *Spring for GraphQL*, *Spring Data JPA*, *H2 Database* y *PostgreSQL Driver*.
+:material-account: **Lo haces tú, con menos ayuda.** Es el G3 aplicado a otro caso, con **una idea nueva**: un campo que **no está en la base de datos** y se calcula. Partes de un proyecto base con todo lo demás hecho.
 
 ### El encargo
 
-Una web de cine está rehaciendo su aplicación móvil. La pantalla del catálogo muestra el título y la **nota media** de cada película; la ficha de una película muestra sus **últimas reseñas**. Cada pantalla necesita datos distintos, así que se quiere una **API GraphQL**. Condición: la pantalla del catálogo no puede lanzar más de **3 consultas SQL**, haya 7 películas o 700.
-
-### El modelo
+Una web de cine está rehaciendo su aplicación móvil. La pantalla del catálogo muestra el título y la **nota media** de cada película. Condición: esa pantalla no puede lanzar más de **3 consultas SQL**, haya 7 películas o 700.
 
 ```mermaid
 erDiagram
@@ -1264,71 +1262,63 @@ erDiagram
     }
 ```
 
-- `Genero`: `DRAMA`, `COMEDIA`, `TERROR`, `ANIMACION`, `CIENCIA_FICCION`.
-- La relación se guarda en `Resena` (`@ManyToOne(fetch = FetchType.LAZY)`); `Pelicula` **no** tiene lista de reseñas.
-- `data.sql` con **al menos 7 películas y 20 reseñas**, y una película **sin reseñas** (para ver `notaMedia: null`).
+!!! info "Lo imprescindible y las ampliaciones"
+    **Imprescindible:** pasos 1 a 3 (`resenas` y `notaMedia` por lotes, y contar las consultas). **Ampliaciones:** `ultimasResenas(n)` (A1) y PostgreSQL (A2).
 
-### El esquema (obligatorio, tal cual)
+### Paso 0 · El proyecto base
 
-```graphql
-type Query {
-  peliculas(filtro: FiltroPeliculas): [Pelicula!]!
-  pelicula(id: ID!): Pelicula!
-}
+Descarga **[ut6-g5-peliculas-base.zip](../archivos/ut6/ut6-g5-peliculas-base.zip)**. Ya tiene:
 
-type Mutation {
-  anadirResena(peliculaId: ID!, entrada: ResenaInput!): Resena!
-}
+- Las entidades `Pelicula` y `Resena` (la relación está en `Resena`, `@ManyToOne` `LAZY`), sus repositorios y `data.sql` con 7 películas y 20 reseñas («El hoyo» no tiene ninguna).
+- El **esquema** completo:
 
-type Pelicula {
-  id: ID!
-  titulo: String!
-  anio: Int!
-  director: String!
-  genero: Genero!
-  resenas: [Resena!]!                 # todas (por lotes)
-  ultimasResenas(n: Int!): [Resena!]! # las n más recientes (lleva argumento)
-  notaMedia: Float                    # calculada, no está en la base de datos; null si no hay reseñas
-}
+    ```graphql
+    type Query {
+      peliculas(filtro: FiltroPeliculas): [Pelicula!]!
+      pelicula(id: ID!): Pelicula!
+    }
 
-type Resena {
-  id: ID!
-  autor: String!
-  nota: Int!
-  comentario: String!
-  fecha: String!
-}
+    type Mutation {
+      anadirResena(peliculaId: ID!, entrada: ResenaInput!): Resena!
+    }
 
-input FiltroPeliculas {
-  genero: Genero
-  anioMinimo: Int
-  texto: String
-}
+    type Pelicula {
+      id: ID!
+      titulo: String!
+      anio: Int!
+      director: String!
+      genero: Genero!
+      resenas: [Resena!]!                 # todas (por lotes)
+      ultimasResenas(n: Int!): [Resena!]! # las n más recientes (lleva argumento)
+      notaMedia: Float                    # calculada, no está en la base de datos; null si no hay reseñas
+    }
 
-input ResenaInput {
-  autor: String!
-  nota: Int!
-  comentario: String!
-}
+    type Resena {
+      id: ID!
+      autor: String!
+      nota: Int!
+      comentario: String!
+      fecha: String!
+    }
 
-enum Genero { DRAMA COMEDIA TERROR ANIMACION CIENCIA_FICCION }
-```
+    input FiltroPeliculas {
+      genero: Genero
+      anioMinimo: Int
+      texto: String
+    }
 
-### Qué tiene que hacer cada campo
+    input ResenaInput {
+      autor: String!
+      nota: Int!
+      comentario: String!
+    }
 
-| Campo | Comportamiento |
-|---|---|
-| `peliculas(filtro)` | Sin filtro, todas. Cada campo del filtro es **opcional** y se combinan: `genero` exacto, `anio >= anioMinimo`, `texto` contenido en el título sin distinguir mayúsculas |
-| `pelicula(id)` | La película, o `NOT_FOUND` |
-| `Pelicula.resenas` | Todas sus reseñas |
-| `Pelicula.ultimasResenas(n)` | Las `n` más recientes, de la más nueva a la más antigua. `n` entre 1 y 50; si no, `BAD_REQUEST` |
-| `Pelicula.notaMedia` | Media de las notas con **un decimal** (4.25 → 4.3). `null` si no tiene reseñas. **No** es una columna |
-| `anadirResena` | Guarda la reseña con la fecha y hora actuales. Película inexistente → `NOT_FOUND`; nota fuera de 1–5 o autor/comentario vacíos → `BAD_REQUEST` |
+    enum Genero { DRAMA COMEDIA TERROR ANIMACION CIENCIA_FICCION }
+    ```
 
-### Los pasos
-
-1. **Entidades y `data.sql`.** `Pelicula` y `Resena` como en el G3 (`Libro` y `Autor`), y el `application.properties` del G3 (con `show-sql`).
-2. **Repositorios.** El de reseñas necesita dos consultas: todas las de **varias** películas a la vez (para los lotes) y las *n* más recientes de **una**:
+- El servicio (filtro, buscar por id y `anadirResena` con sus validaciones) y `ErroresGraphQl`.
+- En `PeliculaGraphQlController`, las consultas `peliculas` y `pelicula` y la mutación `anadirResena`, y tres `TODO G5`.
+- El repositorio de reseñas, con las dos consultas que vas a necesitar:
 
     ```java
     import org.springframework.data.domain.Limit;
@@ -1347,29 +1337,80 @@ enum Genero { DRAMA COMEDIA TERROR ANIMACION CIENCIA_FICCION }
     }
     ```
 
-    `Limit` (de Spring Data) le dice a la consulta cuántas filas como mucho: `Limit.of(2)`.
+Arráncalo y prueba en GraphiQL `{ peliculas { titulo anio } }`: funciona. Pide `{ peliculas { titulo resenas { nota } } }`: da error, porque `resenas` no tiene resolutor. Es lo que vas a hacer.
 
-3. **`FiltroPeliculas` y `ResenaInput`** (`record`), **`PeliculaNotFoundException`** y **`ErroresGraphQl`** como en el G2.
-4. **El servicio**: `buscar(filtro)` (puede traer todas con `findAll()` y filtrar con `stream`, como el G4), `porId(id)` y `anadirResena(...)` con sus validaciones. Las validaciones van **aquí**, no en el controlador.
-5. **El controlador.** Las consultas y la mutación, como siempre. Lo interesante son los campos de `Pelicula`:
-    - **`resenas`** y **`notaMedia`**, con **`@BatchMapping`**: los dos cargan las reseñas de **todas** las películas pedidas con `findByPeliculaIdIn(ids)` y las agrupan por película. `notaMedia` devuelve un `Map<Pelicula, Double>`; una película que **no** está en el mapa recibe `null`.
-    - **`ultimasResenas(n)`**, con **`@SchemaMapping`**: `@BatchMapping` **no recibe argumentos** del campo, y este necesita `n`:
+### Paso 1 · `resenas` por lotes
 
-        ```java
-        @SchemaMapping(typeName = "Pelicula", field = "ultimasResenas")
-        public List<Resena> ultimasResenas(Pelicula p, @Argument int n) {
-            if (n < 1 || n > 50) throw new IllegalArgumentException("n va de 1 a 50");
-            return resenas.findByPeliculaIdOrderByFechaDesc(p.getId(), Limit.of(n));
+Igual que `Autor.libros` en el G3: un `@BatchMapping` que recibe **todas** las películas de la respuesta, carga sus reseñas en **una** consulta y las reparte. Como `notaMedia` (paso 2) necesitará lo mismo, la carga va en un método aparte:
+
+```java
+/** Las reseñas de TODAS las películas pedidas, agrupadas por el id de su película. UNA consulta. */
+private Map<Long, List<Resena>> cargar(List<Pelicula> pelis) {
+    Set<Long> ids = pelis.stream().map(Pelicula::getId).collect(Collectors.toSet());
+    return resenas.findByPeliculaIdIn(ids).stream()
+            .collect(Collectors.groupingBy(r -> r.getPelicula().getId()));
+}
+
+@BatchMapping(typeName = "Pelicula", field = "resenas")
+public Map<Pelicula, List<Resena>> resenas(List<Pelicula> pelis) {
+    Map<Long, List<Resena>> porPeli = cargar(pelis);
+    Map<Pelicula, List<Resena>> resultado = new HashMap<>();
+    for (Pelicula p : pelis) {
+        resultado.put(p, porPeli.getOrDefault(p.getId(), List.of()));   // sin reseñas: lista vacía
+    }
+    return resultado;
+}
+```
+
+- **`groupingBy`** convierte la lista de reseñas en un mapa *id de película → sus reseñas*.
+- El resultado es otro mapa, *película → sus reseñas*, que es lo que Spring necesita para repartir.
+
+### Paso 2 · `notaMedia`: el campo calculado
+
+`notaMedia` **no** es una columna: se calcula a partir de las reseñas. También por lotes:
+
+```java
+@BatchMapping(typeName = "Pelicula", field = "notaMedia")
+public Map<Pelicula, Double> notaMedia(List<Pelicula> pelis) {
+    Map<Long, List<Resena>> porPeli = cargar(pelis);
+    Map<Pelicula, Double> medias = new HashMap<>();
+    for (Pelicula p : pelis) {
+        List<Resena> lista = porPeli.get(p.getId());
+        if (lista != null) {                                     // sin reseñas: no se pone → llega null
+            double suma = 0;
+            for (Resena r : lista) {
+                suma += r.getNota();
+            }
+            medias.put(p, Math.round(suma / lista.size() * 10) / 10.0);   // un decimal: 4.25 → 4.3
         }
-        ```
+    }
+    return medias;
+}
+```
 
-6. **PostgreSQL** como en el G3: base de datos `peliculas`, `ddl-auto=create`, `spring.sql.init.mode=always`.
+Una película que **no** está en el mapa recibe `null`, que es lo que pide el esquema (`notaMedia: Float`, sin `!`).
 
-### Ejemplo
+### Paso 3 · Contar las consultas
+
+Lanza `{ peliculas { titulo notaMedia resenas { nota } } }` y cuenta las líneas `Hibernate:` en la consola. Tienen que ser **3**: películas, reseñas para `resenas` y reseñas para `notaMedia`. Añade una reseña a «El hoyo» (id 7) y vuelve a pedir su `notaMedia`:
 
 ```graphql
-{ pelicula(id: 6) { titulo notaMedia ultimasResenas(n: 2) { autor nota fecha } } }
+mutation { anadirResena(peliculaId: 7, entrada: { autor: "Iván", nota: 4, comentario: "Inquietante." }) { id } }
 ```
+
+### Ampliación 1 · Las últimas reseñas
+
+`ultimasResenas(n)` lleva un **argumento**, y **`@BatchMapping` no recibe argumentos** del campo. Por eso va con `@SchemaMapping` (una consulta por película, como en la primera versión del G3):
+
+```java
+@SchemaMapping(typeName = "Pelicula", field = "ultimasResenas")
+public List<Resena> ultimasResenas(Pelicula p, @Argument int n) {
+    if (n < 1 || n > 50) throw new IllegalArgumentException("n va de 1 a 50");
+    return resenas.findByPeliculaIdOrderByFechaDesc(p.getId(), Limit.of(n));
+}
+```
+
+`Limit.of(n)` le dice a la consulta cuántas filas como mucho. Prueba `{ pelicula(id: 6) { titulo notaMedia ultimasResenas(n: 2) { autor nota fecha } } }`:
 
 ```json
 { "data": { "pelicula": {
@@ -1379,24 +1420,29 @@ enum Genero { DRAMA COMEDIA TERROR ANIMACION CIENCIA_FICCION }
       { "autor": "Paula", "nota": 4, "fecha": "2025-04-02T21:00" } ] } } }
 ```
 
+### Ampliación 2 · Con PostgreSQL
+
+El proyecto base ya trae el perfil `postgres` (base de datos `peliculas`, `ddl-auto=create` y `spring.sql.init.mode=always`) y `compose.yaml`. El número de consultas es el mismo.
+
 ### Pruébalo con Bruno
 
-Colección con: catálogo con `notaMedia`; catálogo con `notaMedia` y `resenas { nota }` (**cuenta las consultas** en la consola: como mucho 3); filtro por género; filtro combinado (`anioMinimo` + `texto`); una película con `ultimasResenas(n: 2)`; añadir una reseña a la película sin reseñas y volver a pedir su `notaMedia`; y los errores (nota 7, comentario vacío, película inexistente al reseñar y al consultar).
+La colección `bruno/g5-peliculas.json` del proyecto base trae: catálogo con `notaMedia`; catálogo con reseñas; filtros; una película con `ultimasResenas`; añadir una reseña; y los errores (nota 7, comentario vacío, película inexistente).
 
 ### Criterios de aceptación
 
-- [ ] El esquema es exactamente el del enunciado.
-- [ ] Los filtros funcionan por separado y combinados.
-- [ ] `notaMedia` se actualiza al añadir una reseña y es `null` en la película sin reseñas.
+- [ ] `{ peliculas { titulo resenas { nota } } }` funciona.
+- [ ] `notaMedia` tiene un decimal, se actualiza al añadir una reseña y es `null` en la película sin reseñas.
 - [ ] `{ peliculas { titulo notaMedia resenas { nota } } }` hace **como mucho 3** consultas SQL.
-- [ ] Los errores llegan con su tipo y HTTP `200`.
-- [ ] Funciona con H2 y con PostgreSQL.
+- [ ] *(Ampliación 1)* `ultimasResenas(n)` devuelve las `n` más recientes, y `n = 0` da `BAD_REQUEST`.
 
 ---
 
 ## G6 · Subasta en vivo
 
-:material-account: **Lo haces tú, con menos ayuda.** Es el G4 con reglas de negocio de verdad y un reloj que cierra las subastas solo. Sin base de datos: en memoria.
+!!! tip "Laboratorio opcional"
+    Para quien haya terminado el G5 y quiera más: reglas de negocio, dos suscripciones, un reloj y pujas simultáneas.
+
+:material-star-outline: **Opcional.** Es el G4 con reglas de negocio de verdad y un reloj que cierra las subastas solo. Sin base de datos: en memoria.
 
 **Proyecto:** artefacto `subasta` · dependencias *Spring Web*, *Spring for GraphQL* y *WebSocket*.
 

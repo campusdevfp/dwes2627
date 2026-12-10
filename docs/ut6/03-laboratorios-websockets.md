@@ -2,19 +2,23 @@
 
 ## Cómo se trabajan
 
-Son **seis laboratorios**, cada uno un proyecto Spring Boot **pequeño y nuevo**. Se alternan: uno lo hace el profesor en clase, explicando cada paso, y el siguiente lo haces tú aplicando lo mismo a otro caso.
+Son **seis laboratorios**, cada uno un proyecto Spring Boot **pequeño**. Se alternan: uno lo hace el profesor en clase, explicando cada paso, y el siguiente lo haces tú aplicando lo mismo a otro caso. Cada laboratorio que haces tú introduce **una o dos ideas nuevas**, no más:
+
+- Lo **imprescindible** de cada laboratorio está marcado; lo demás son **ampliaciones** para quien termine antes.
+- En **W4** y **W5** partes de un **proyecto base** con la API REST y JPA ya hechas (eso es de la UT4 y la UT5): solo añades lo de esta unidad.
+- El **W6** es **opcional**.
 
 | Lab | Quién lo hace | Nivel | Qué se practica |
 |---|---|:-:|---|
 | [W1 · Eco](#w1-eco) | :material-presentation: El profesor, en clase | Sencillo | Un WebSocket directo: conectar, enviar y recibir |
-| [W2 · Chat con difusión](#w2-chat-con-difusion) | :material-account: **Tú** | Sencillo | Guardar las sesiones, enviar a todos, mensajes en JSON |
+| [W2 · Chat con difusión](#w2-chat-con-difusion) | :material-account: **Tú** | Sencillo | Guardar las sesiones y enviar a todos |
 | [W3 · Chat por salas con STOMP](#w3-chat-por-salas-con-stomp) | :material-presentation: El profesor, en clase | Medio | STOMP: destinos, `@MessageMapping`, `@SendTo`, historial |
-| [W4 · Avisos en vivo de una API REST](#w4-avisos-en-vivo-de-una-api-rest) | :material-account: **Tú** | Medio | REST + JPA + eventos + `AFTER_COMMIT` · **H2 y PostgreSQL** |
-| [W5 · Marcador en directo](#w5-marcador-en-directo) | :material-account: **Tú**, con menos ayuda | Medio | Lo del W4 + una tarea programada (`@Scheduled`) · **H2 y PostgreSQL** |
-| [W6 · Votación en directo](#w6-votacion-en-directo) | :material-account: **Tú**, con menos ayuda | Medio | STOMP de ida y vuelta, un voto por conexión, errores solo a quien vota |
+| [W4 · Avisos en vivo de una API REST](#w4-avisos-en-vivo-de-una-api-rest) | :material-account: **Tú**, con proyecto base | Medio | Eventos, `AFTER_COMMIT` y un panel en vivo · **H2 y PostgreSQL** |
+| [W5 · Marcador en directo](#w5-marcador-en-directo) | :material-account: **Tú**, con proyecto base y menos ayuda | Medio | Lo del W4 + una tarea programada (`@Scheduled`) · **H2 y PostgreSQL** |
+| [W6 · Votación en directo](#w6-votacion-en-directo) | :material-star-outline: **Opcional** | Avanzado | STOMP de ida y vuelta, un voto por conexión, errores solo a quien vota |
 
 !!! abstract "Antes de empezar cada laboratorio"
-    1. Crea el proyecto en [start.spring.io](https://start.spring.io): **Maven**, **Java 21**, **Spring Boot 3.5.x**, grupo `es.dwes`, el artefacto y las dependencias que indique el laboratorio.
+    1. Crea el proyecto en [start.spring.io](https://start.spring.io): **Maven**, **Java 21**, **Spring Boot 3.5.x**, grupo `es.dwes`, el artefacto y las dependencias que indique el laboratorio. En **W4** y **W5**, en vez de crearlo, descarga el **proyecto base** que se enlaza en el laboratorio.
     2. Ábrelo en IntelliJ y comprueba que arranca **vacío** (`Run` sobre la clase `...Application`).
     3. Sigue los pasos **en orden**. Cada paso termina con un **Comprueba**: no sigas hasta que funcione.
 
@@ -176,12 +180,12 @@ const id = new URLSearchParams(location.search).get("id") || "1";   // "3"; si n
 
 ## Bases de datos: H2 y PostgreSQL
 
-Los laboratorios con base de datos (**W4** y **W5**) funcionan con las **dos**:
+Los laboratorios con base de datos (**W4** y **W5**) funcionan con las **dos**. Usar PostgreSQL es una **ampliación**; los proyectos base ya traen la configuración:
 
 - **H2 en memoria**, por defecto. No hay que instalar nada; los datos se borran al parar la aplicación. Ideal para desarrollar.
 - **PostgreSQL**, con un **perfil** de Spring llamado `postgres`. Los datos se guardan de verdad y siguen ahí al reiniciar.
 
-Al crear el proyecto añade las dos dependencias: **H2 Database** y **PostgreSQL Driver**. El código Java es **el mismo** para las dos: solo cambia la configuración.
+Los proyectos llevan las dos dependencias: **H2 Database** y **PostgreSQL Driver**. El código Java es **el mismo** para las dos: solo cambia la configuración.
 
 ### La configuración
 
@@ -468,179 +472,125 @@ Este laboratorio no tiene API REST, así que no se usa Bruno.
 
 ## W2 · Chat con difusión
 
-:material-account: **Lo haces tú.** Tienes todo el código, pero **lee la explicación de cada paso antes de copiarlo**: en el W4 tendrás que aplicar lo mismo.
+:material-account: **Lo haces tú.** Es el W1 con **una sola idea nueva**: el servidor recuerda quién está conectado para enviar a todos.
 
-**Objetivo:** un chat. Lo que escribe uno lo reciben **todos** los conectados, con su nombre y la hora. Al entrar y al salir alguien, todos reciben un aviso.
+**Objetivo:** un chat. Lo que escribe uno lo reciben **todos** los conectados, con su nombre y la hora.
 
 **Qué cambia respecto al W1:**
 
 | W1 · Eco | W2 · Chat |
 |---|---|
 | Cada mensaje vuelve **solo** a quien lo envió | Cada mensaje va a **todos** |
-| El servidor no recuerda a nadie | El servidor **guarda las sesiones** abiertas para poder enviarles |
-| Viaja texto suelto | Viaja **JSON**: tipo, autor, texto y hora |
-| Sin REST | Un controlador REST que **usa el mismo *handler*** |
+| El servidor no recuerda a nadie | El servidor **guarda las sesiones** abiertas |
+| Viaja texto suelto | Viaja un JSON `{"autor": "Ana", "texto": "hola"}` que **monta el navegador**; el servidor lo reenvía tal cual |
 
 **Proyecto:** artefacto `chat` · dependencias *Spring Web* y *WebSocket*.
 
 ```mermaid
 flowchart LR
-    A["Ana<br/>?nombre=Ana"] -- "hola" --> H["ChatHandler<br/>sesiones: Ana, Luis, Eva"]
-    H -- "JSON: Ana: hola" --> A
-    H -- "JSON: Ana: hola" --> L[Luis]
-    H -- "JSON: Ana: hola" --> E[Eva]
-    B["Bruno<br/>POST /api/chat/aviso"] --> R[ChatRestController] --> H
+    A["Ana"] -- "{autor: Ana, texto: hola}" --> H["ChatHandler<br/>sesiones: Ana, Luis, Eva"]
+    H -- "el mismo JSON" --> A
+    H -- "el mismo JSON" --> L[Luis]
+    H -- "el mismo JSON" --> E[Eva]
 ```
+
+!!! info "Lo imprescindible y las ampliaciones"
+    **Imprescindible:** pasos 1 a 4 (difundir a todos). **Ampliaciones**, si te sobra tiempo: avisos de entrada y salida (A1) y un REST que usa el mismo *handler* (A2).
 
 Al terminar tendrás:
 
 ```text
 src/main/java/es/dwes/chat/
 ├── ChatApplication.java
-├── MensajeChat.java          Paso 1 · lo que viaja, en JSON
-├── ChatHandler.java          Paso 2 · guardar sesiones y difundir
-├── WebSocketConfig.java      Paso 3 · /ws/chat
-└── ChatRestController.java   Paso 6 · REST sobre el mismo handler
+├── ChatHandler.java          Paso 1 · guardar sesiones y difundir
+├── WebSocketConfig.java      Paso 2 · /ws/chat
+└── ChatRestController.java   Ampliación 2
 src/main/resources/static/
-└── index.html                Paso 4
+└── index.html                Paso 3
 ```
 
-### Paso 1 · El mensaje
+### Paso 1 · El *handler*: guardar las sesiones y difundir
 
-Todo lo que el servidor envía es un `MensajeChat`. Es un `record` con dos «fábricas»: una para los mensajes de una persona y otra para los avisos del sistema.
+Para enviar a todos, el *handler* tiene que **recordar** quién está conectado: al conectar, guarda la sesión; al cerrar, la quita; y cuando llega un mensaje, lo envía a todas.
 
 ```java
-import java.time.LocalTime;
-
-/** Lo que viaja por el WebSocket, en JSON. tipo = MENSAJE o SISTEMA. */
-public record MensajeChat(String tipo, String autor, String texto, String hora) {
-
-    public static MensajeChat de(String autor, String texto) {
-        return new MensajeChat("MENSAJE", autor, texto, LocalTime.now().withNano(0).toString());
-    }
-
-    public static MensajeChat sistema(String texto) {
-        return new MensajeChat("SISTEMA", "sistema", texto, LocalTime.now().withNano(0).toString());
-    }
-}
-```
-
-Por el WebSocket viajará así, convertido a JSON por **Jackson** (el conversor que Spring usa también en los controladores REST):
-
-```json
-{ "tipo": "MENSAJE", "autor": "Ana", "texto": "hola", "hora": "10:15:02" }
-{ "tipo": "SISTEMA", "autor": "sistema", "texto": "Luis ha entrado (2 conectados)", "hora": "10:15:09" }
-```
-
-### Paso 2 · El *handler*: guardar las sesiones y difundir
-
-Para enviar a todos, el *handler* tiene que **recordar** quién está conectado: al conectar, guarda la sesión; al cerrar, la quita; y para difundir, recorre todas.
-
-```java
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
-import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.io.IOException;
-import java.util.List;
-import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** W2 · Lo que escribe uno lo reciben todos, con su nombre. */
+/**
+ * W2 · Lo que escribe uno lo reciben todos.
+ * El navegador envía un JSON {"autor": "...", "texto": "..."} y el servidor lo reenvía TAL CUAL a todos.
+ */
 @Component
 public class ChatHandler extends TextWebSocketHandler {
 
-    private static final int MAXIMO = 200;
-
-    // Cada cliente se atiende en un hilo distinto, y todos usan estos mapas a la vez.
-    // ConcurrentHashMap es un HashMap preparado para eso: no se rompe ni pierde datos.
-    private final Map<String, WebSocketSession> sesiones = new ConcurrentHashMap<>();   // id de sesión → sesión
-    private final Map<String, String> nombres = new ConcurrentHashMap<>();              // id de sesión → nombre
-
-    private final ObjectMapper json;    // el conversor a JSON de Spring (Jackson)
-
-    public ChatHandler(ObjectMapper json) {
-        this.json = json;
-    }
+    // Las sesiones abiertas. Cada navegador se atiende en un hilo distinto y todos usan este conjunto a la vez:
+    // ConcurrentHashMap.newKeySet() es un Set preparado para eso (se usa igual que un HashSet).
+    private final Set<WebSocketSession> sesiones = ConcurrentHashMap.newKeySet();
 
     @Override
     public void afterConnectionEstablished(WebSocketSession sesion) {
-        String nombre = nombreDe(sesion);
-        // El "decorador" evita que dos hilos escriban a la vez en la misma sesión (daría un error).
-        sesiones.put(sesion.getId(), new ConcurrentWebSocketSessionDecorator(sesion, 5000, 64 * 1024));
-        nombres.put(sesion.getId(), nombre);
-        difundir(MensajeChat.sistema(nombre + " ha entrado (" + sesiones.size() + " conectados)"));
+        sesiones.add(sesion);
+        // AMPLIACIÓN 1 · avisar a todos de que ha entrado alguien
+        difundir(aviso("Ha entrado alguien (" + sesiones.size() + " conectados)"));
     }
 
     @Override
     protected void handleTextMessage(WebSocketSession sesion, TextMessage mensaje) {
-        String texto = mensaje.getPayload().strip();
-        if (texto.isEmpty() || texto.length() > MAXIMO) {
-            // Solo se avisa a quien lo envió; al resto no le llega nada
-            enviar(sesiones.get(sesion.getId()),
-                    MensajeChat.sistema("Mensaje vacío o de más de " + MAXIMO + " caracteres: no se envía"));
-            return;
-        }
-        difundir(MensajeChat.de(nombres.get(sesion.getId()), texto));
+        difundir(mensaje.getPayload());          // el JSON que ha llegado, a todos (también a quien lo envió)
     }
 
     @Override
     public void afterConnectionClosed(WebSocketSession sesion, CloseStatus estado) {
-        sesiones.remove(sesion.getId());
-        String nombre = nombres.remove(sesion.getId());
-        difundir(MensajeChat.sistema(nombre + " se ha ido (" + sesiones.size() + " conectados)"));
+        sesiones.remove(sesion);
+        // AMPLIACIÓN 1 · avisar a todos de que se ha ido alguien
+        difundir(aviso("Se ha ido alguien (" + sesiones.size() + " conectados)"));
     }
 
-    /** Envía un mensaje a TODOS los conectados. Es público: lo usa también el controlador REST. */
-    public void difundir(MensajeChat m) {
-        for (WebSocketSession s : sesiones.values()) {
-            enviar(s, m);
-        }
-    }
-
-    /** Los nombres de los conectados, ordenados. */
-    public List<String> nombres() {
-        return nombres.values().stream().sorted().toList();
-    }
-
-    /** Envía un mensaje a UNA sesión, en JSON. Si falla, no para: sigue con las demás. */
-    private void enviar(WebSocketSession s, MensajeChat m) {
-        try {
-            if (s.isOpen()) {
-                s.sendMessage(new TextMessage(json.writeValueAsString(m)));
+    /** Envía un texto a TODAS las sesiones abiertas. Es público: lo usa también el REST (ampliación 2). */
+    public void difundir(String texto) {
+        for (WebSocketSession s : sesiones) {
+            try {
+                // synchronized (s): si dos mensajes se difunden a la vez, dos hilos intentarían escribir
+                // en la misma sesión y daría error. Así, el segundo espera a que termine el primero.
+                synchronized (s) {
+                    if (s.isOpen()) {
+                        s.sendMessage(new TextMessage(texto));
+                    }
+                }
+            } catch (IOException e) {
+                System.out.println("No se ha podido enviar a la sesión " + s.getId());
             }
-        } catch (IOException e) {
-            System.out.println("No se ha podido enviar a la sesión " + s.getId());
         }
     }
 
-    /** La URL es ws://localhost:8080/ws/chat?nombre=Ana: su "consulta" es "nombre=Ana". */
-    private String nombreDe(WebSocketSession sesion) {
-        String consulta = sesion.getUri().getQuery();
-        if (consulta == null || !consulta.startsWith("nombre=") || consulta.length() == "nombre=".length()) {
-            return "anónimo";
-        }
-        return consulta.substring("nombre=".length());
+    public int conectados() {
+        return sesiones.size();
+    }
+
+    /** AMPLIACIÓN 1 · un aviso del sistema, con el mismo formato JSON que los mensajes. */
+    private String aviso(String texto) {
+        return "{\"autor\": \"sistema\", \"texto\": \"" + texto + "\"}";
     }
 }
 ```
 
-Lo importante, por partes:
+Lo imprescindible son los tres métodos de Spring y `difundir`. Las líneas marcadas `AMPLIACIÓN 1` puedes dejarlas para el final.
 
-- **Dos mapas** con el id de la sesión como clave: uno para la sesión y otro para el nombre.
-- **¿Por qué `ConcurrentHashMap` y no `HashMap`?** Cada navegador se atiende en un **hilo** distinto. Si Ana entra justo cuando Luis envía un mensaje, dos hilos usan el mapa a la vez: con un `HashMap` normal puede saltar una `ConcurrentModificationException` o perderse una sesión. `ConcurrentHashMap` se usa **igual** que un `HashMap` (`put`, `get`, `remove`, `values`), pero está preparado para eso.
-- **`ConcurrentWebSocketSessionDecorator`**: si dos mensajes se difunden a la vez, dos hilos intentarían escribir en la misma sesión y daría error. El «decorador» envuelve la sesión y pone los envíos en cola. Se usa en una línea, al guardarla.
-- **`nombreDe(...)`**: el navegador se conecta a `ws://localhost:8080/ws/chat?nombre=Ana`; `getUri().getQuery()` devuelve `nombre=Ana` y nos quedamos con lo que va detrás del `=`.
-- **`ObjectMapper`** (Jackson) lo inyecta Spring: `json.writeValueAsString(m)` convierte el `record` en el texto JSON.
-- **`enviar(...)`** envía a **una** sesión y, si falla (alguien cerró de golpe), sigue con las demás: un cliente roto no puede dejar sin mensaje a los otros.
-- **Mensaje vacío o de más de 200 caracteres:** no se difunde; solo quien lo envió recibe un aviso.
-- **`difundir`** es `public` porque en el paso 6 la usará también el controlador REST.
+- **`Set<WebSocketSession> sesiones`**: las sesiones abiertas. Se usa como cualquier `Set`: `add`, `remove` y un `for` para recorrerlo.
+- **¿Por qué `ConcurrentHashMap.newKeySet()` y no `new HashSet<>()`?** Cada navegador se atiende en un **hilo** distinto. Si Ana entra justo cuando Luis envía un mensaje, dos hilos tocan el `Set` a la vez: con un `HashSet` puede saltar una `ConcurrentModificationException`. `ConcurrentHashMap.newKeySet()` crea un `Set` preparado para eso.
+- **`handleTextMessage`**: el servidor **no mira** lo que llega; lo reenvía tal cual a todos (también a quien lo envió, para que lo vea en su lista).
+- **`synchronized (s)`**: si dos mensajes se difunden a la vez, dos hilos intentarían escribir en la **misma** sesión y daría un error. `synchronized` hace que el segundo espere a que termine el primero.
+- **El `try`/`catch` dentro del `for`**: si enviar a una sesión falla (alguien cerró de golpe), se sigue con las demás.
 
-### Paso 3 · La configuración
+### Paso 2 · La configuración
 
 Igual que en el W1, con el *handler* nuevo y la URL `/ws/chat`:
 
@@ -667,7 +617,7 @@ public class WebSocketConfig implements WebSocketConfigurer {
 }
 ```
 
-### Paso 4 · La página
+### Paso 3 · La página
 
 `src/main/resources/static/index.html`:
 
@@ -689,36 +639,39 @@ public class WebSocketConfig implements WebSocketConfigurer {
   <ul id="mensajes"></ul>
 
   <script>
-    // 1. Pedir el nombre y conectarse enviándolo en la URL: ws://localhost:8080/ws/chat?nombre=Ana
-    //    encodeURIComponent convierte espacios y tildes en algo válido para una URL.
+    // 1. Pedir el nombre (si se cancela, "anónimo") y conectarse.
     const nombre = prompt("¿Cómo te llamas?") || "anónimo";
-    const socket = new WebSocket("ws://" + location.host + "/ws/chat?nombre=" + encodeURIComponent(nombre));
+    const socket = new WebSocket("ws://" + location.host + "/ws/chat");
 
-    // 2. Cada mensaje del servidor es un texto en JSON, por ejemplo:
-    //    {"tipo":"MENSAJE","autor":"Ana","texto":"hola","hora":"10:15:02"}
-    //    JSON.parse lo convierte en un objeto de JavaScript.
+    // 2. Cada mensaje que llega es un JSON: {"autor": "Ana", "texto": "hola"}.
+    //    JSON.parse lo convierte en un objeto. Se pinta con la hora de llegada.
     socket.onmessage = function (evento) {
       const mensaje = JSON.parse(evento.data);
-      if (mensaje.tipo === "SISTEMA") {
-        mostrar(mensaje.hora + " · " + mensaje.texto, "sistema");
+      const hora = new Date().toLocaleTimeString();          // "10:15:02"
+      if (mensaje.autor === "sistema") {
+        mostrar(hora + " · " + mensaje.texto, "sistema");     // avisos, en gris
       } else {
-        mostrar(mensaje.hora + " · " + mensaje.autor + ": " + mensaje.texto, "");
+        mostrar(hora + " · " + mensaje.autor + ": " + mensaje.texto, "");
       }
     };
 
-    // 3. Enviar lo escrito. Se envía TEXTO normal, no JSON: el servidor ya sabe quién eres.
+    // 3. Al pulsar el botón: si hay texto, se envía como JSON con el nombre.
+    //    JSON.stringify convierte el objeto en texto JSON.
     document.getElementById("enviar").onclick = function () {
       const caja = document.getElementById("texto");
-      socket.send(caja.value);
+      if (caja.value.trim() === "") {
+        return;                                               // no se envían mensajes vacíos
+      }
+      socket.send(JSON.stringify({ autor: nombre, texto: caja.value }));
       caja.value = "";
     };
 
-    // Añade una línea a la lista de mensajes. clase: "" (normal) o el nombre de una clase CSS.
+    // Añade una línea a la lista. clase: "" (normal) o "sistema" (gris).
     function mostrar(texto, clase) {
       const li = document.createElement("li");    // crea un <li> vacío
       li.textContent = texto;                      // le pone el texto (textContent: nunca interpreta HTML)
       li.className = clase;
-      document.getElementById("mensajes").appendChild(li);   // lo añade al final de la lista
+      document.getElementById("mensajes").appendChild(li);
     }
   </script>
 </body>
@@ -727,21 +680,27 @@ public class WebSocketConfig implements WebSocketConfigurer {
 
 Qué cambia respecto a la página del W1:
 
-1. **`prompt(...)`** pide el nombre al abrir; si se cancela, `"anónimo"`. Se pone en la URL con **`encodeURIComponent`**, que convierte espacios y tildes en algo válido para una URL (`José Luis` → `Jos%C3%A9%20Luis`).
-2. **`onmessage`** ya no recibe texto suelto: recibe **JSON**. `JSON.parse` lo convierte en un objeto y se mira su `tipo` para pintarlo normal o en gris (clase CSS `sistema`).
-3. **`send`** sigue enviando **texto normal**: el servidor ya sabe quién eres por la sesión.
+1. **`prompt(...)`** pide el nombre al abrir; si se cancela, `"anónimo"`.
+2. **Al enviar**, en vez de texto suelto se envía un **JSON** con el nombre y el texto: `JSON.stringify({ autor: nombre, texto: caja.value })`. Si la caja está vacía (`trim()` quita los espacios), no se envía.
+3. **Al recibir**, `JSON.parse` convierte el texto en objeto y se pinta `hora · autor: texto`. La hora la pone el navegador con `new Date().toLocaleTimeString()`. Si el autor es `"sistema"` (ampliación 1), se pinta en gris.
 
-**Comprueba:** abre **tres pestañas** con nombres distintos. Lo que escribe una llega a las tres; al entrar y al cerrar una, las demás reciben el aviso con el número de conectados. Envía un mensaje vacío: solo lo ves tú, en gris.
+### Paso 4 · Probarlo
 
-### Paso 5 · Recargar sin romper nada
+Abre **tres pestañas** con nombres distintos. Lo que escribe una llega a las tres. Recarga una pestaña varias veces y cierra otra: en la consola de IntelliJ **no** debe aparecer ninguna excepción.
 
-Recarga una pestaña muchas veces seguidas y cierra otra a mitad de un mensaje. En la consola de IntelliJ **no** debe aparecer ninguna excepción: para eso están el `ConcurrentHashMap`, el decorador y el `try`/`catch` de `enviar`.
+### Ampliación 1 · Avisos de entrada y salida
 
-### Paso 6 · REST sobre el mismo *handler*
+Al conectar y al cerrar, el servidor difunde un aviso con el mismo formato JSON que los mensajes, pero con autor `"sistema"`: son las líneas `AMPLIACIÓN 1` del *handler*. Como el texto lo escribe el servidor (no un usuario), se puede montar el JSON a mano en `aviso(...)`.
+
+**Comprueba:** al abrir y cerrar pestañas, todas ven en gris `Ha entrado alguien (3 conectados)`.
+
+### Ampliación 2 · REST sobre el mismo *handler*
 
 Un controlador REST puede usar el *handler* como cualquier otro *bean*: Spring inyecta **el mismo objeto** que atiende el WebSocket, con sus sesiones dentro.
 
 ```java
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -750,59 +709,55 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
 import java.util.Map;
 
-/** Paso 7 · REST: ver quién está conectado y enviar un aviso a todos desde fuera del chat. */
+/** AMPLIACIÓN 2 · REST sobre el mismo handler: cuántos hay conectados y enviar un aviso a todos. */
 @RestController
 @RequestMapping("/api/chat")
 public class ChatRestController {
 
     private final ChatHandler chat;     // el MISMO objeto que atiende el WebSocket
+    private final ObjectMapper json;    // el conversor a JSON de Spring
 
-    public ChatRestController(ChatHandler chat) {
+    public ChatRestController(ChatHandler chat, ObjectMapper json) {
         this.chat = chat;
+        this.json = json;
     }
 
     @GetMapping("/conectados")
-    public Map<String, Object> conectados() {
-        List<String> nombres = chat.nombres();
-        return Map.of("total", nombres.size(), "nombres", nombres);
+    public Map<String, Integer> conectados() {
+        return Map.of("total", chat.conectados());
     }
 
     @PostMapping("/aviso")
-    public Map<String, Object> aviso(@RequestBody Map<String, String> cuerpo) {
+    public Map<String, Object> aviso(@RequestBody Map<String, String> cuerpo) throws JsonProcessingException {
         String texto = cuerpo.get("texto");
         if (texto == null || texto.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El texto es obligatorio");
         }
-        chat.difundir(MensajeChat.sistema(texto));
-        return Map.of("texto", texto, "destinatarios", chat.nombres().size());
+        // writeValueAsString convierte el mapa en JSON (y escapa comillas y caracteres raros)
+        chat.difundir(json.writeValueAsString(Map.of("autor", "sistema", "texto", texto)));
+        return Map.of("texto", texto, "destinatarios", chat.conectados());
     }
 }
 ```
 
-- `GET /api/chat/conectados` devuelve cuántos hay y sus nombres.
-- `POST /api/chat/aviso` con `{"texto": "..."}` difunde un aviso del sistema a todas las pestañas. Sin texto, `400`.
+Aquí el texto lo escribe quien llama a la API, así que el JSON se monta con **`ObjectMapper`** (el conversor a JSON de Spring), que escapa comillas y caracteres raros.
 
-### Paso 7 · Pruébalo con Bruno
-
-Con **tres pestañas** de chat abiertas, crea una colección `W2` con estas peticiones:
+**Pruébalo con Bruno**, con tres pestañas abiertas:
 
 | # | Petición | Respuesta | En las pestañas |
 |:-:|---|:-:|---|
-| 1 | `GET {{baseUrl}}/api/chat/conectados` | `200` · `total: 3` y los nombres | — |
+| 1 | `GET {{baseUrl}}/api/chat/conectados` | `200` · `{"total": 3}` | — |
 | 2 | `POST {{baseUrl}}/api/chat/aviso` · `{"texto": "La clase acaba en 5 minutos"}` | `200` | Las tres ven el aviso en gris |
 | 3 | `POST {{baseUrl}}/api/chat/aviso` · `{"texto": ""}` | `400` | Nada |
-| 4 | Cierra una pestaña y repite la 1 | `200` · `total: 2` | — |
 
 !!! success "Comprobaciones del W2"
     - [ ] Tres pestañas a la vez se ven entre sí, con nombre y hora.
-    - [ ] Al entrar y al salir llega un aviso con el número de conectados.
-    - [ ] Los mensajes vacíos o demasiado largos no se difunden y solo avisan a quien los envió.
+    - [ ] Los mensajes vacíos no se envían.
     - [ ] Recargar y cerrar pestañas no produce excepciones.
-    - [ ] El aviso enviado por REST llega a todas las pestañas.
-    - [ ] Sabes explicar por qué se usa `ConcurrentHashMap`.
+    - [ ] Sabes explicar por qué el `Set` es concurrente y para qué sirve `synchronized (s)`.
+    - [ ] *(Ampliaciones)* Llegan los avisos de entrada y salida, y el aviso enviado por REST.
 
 ---
 
@@ -812,13 +767,13 @@ Con **tres pestañas** de chat abiertas, crea una colección `W2` con estas peti
 
 **Objetivo:** un chat con **varias salas**. Cada mensaje llega solo a los de su sala, y al entrar en una sala ves sus **últimos 20 mensajes**.
 
-**Por qué STOMP.** En el W2 lo hicimos todo a mano: guardar sesiones, recorrerlas, convertir a JSON. Con salas tendríamos que guardar, además, quién está en cada sala. **STOMP** es un pequeño protocolo que va **por encima** del WebSocket y añade **destinos** (como URLs) y **suscripciones**. Spring trae un ***broker*** (un repartidor) que lleva la cuenta de quién está suscrito a qué y reparte los mensajes. Nosotros solo escribimos **qué pasa con cada mensaje**.
+**Por qué STOMP.** En el W2 lo hicimos todo a mano: guardar las sesiones, recorrerlas y proteger los envíos. Con salas tendríamos que guardar, además, quién está en cada sala. **STOMP** es un pequeño protocolo que va **por encima** del WebSocket y añade **destinos** (como URLs) y **suscripciones**. Spring trae un ***broker*** (un repartidor) que lleva la cuenta de quién está suscrito a qué y reparte los mensajes. Nosotros solo escribimos **qué pasa con cada mensaje**.
 
 | W2 · WebSocket directo | W3 · STOMP |
 |---|---|
 | Guardamos las sesiones en un mapa | El *broker* sabe quién está suscrito a cada destino |
 | Recorremos las sesiones para difundir | `@SendTo("/topic/...")` y el *broker* reparte |
-| Convertimos a JSON con `ObjectMapper` | Spring convierte el `record` solo |
+| El servidor reenvía el texto sin entenderlo | Spring convierte el JSON en un `record` y al revés, solo |
 | Un único canal | Un destino por sala: `/topic/sala.java`, `/topic/sala.spring`… |
 
 **Los destinos de este laboratorio:**
@@ -831,6 +786,9 @@ Con **tres pestañas** de chat abiertas, crea una colección `W2` con estas peti
 | `/user/queue/errores` | El navegador **se suscribe** | Recibe **solo él** sus errores |
 
 Regla para no liarse: **se envía a `/app`**, **se escucha en `/topic`** (todos) o en **`/user/queue`** (solo yo).
+
+!!! info "Lo imprescindible y las ampliaciones"
+    **Imprescindible:** la configuración, los dos `record`, el método `enviar` con `@SendTo` y la página (pasos 1, 2, 4 y 5): con eso ya hay salas. **Ampliaciones:** el historial (A1, paso 3 y `@SubscribeMapping`), los errores solo a quien envía (A2, `@MessageExceptionHandler`) y el REST (A3, pasos 6 y 7). En el código están marcadas con `AMPLIACIÓN`.
 
 **Proyecto:** artefacto `salas` · dependencias *Spring Web* y *WebSocket*.
 
@@ -899,7 +857,7 @@ public record Mensaje(String sala, String autor, String texto, Instant hora) {
 
 `Entrada` es lo que envía el navegador (`{"autor":"Ana","texto":"hola"}`); `Mensaje` es lo que se reparte, con la sala y la hora añadidas por el servidor.
 
-### Paso 3 · El historial
+### Paso 3 · El historial (ampliación 1)
 
 ```java
 import org.springframework.stereotype.Service;
@@ -909,7 +867,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Los últimos 20 mensajes de cada sala, en memoria. */
+/** AMPLIACIÓN 1 · Los últimos 20 mensajes de cada sala, en memoria. */
 @Service
 public class HistorialService {
 
@@ -963,24 +921,24 @@ public class SalaController {
         this.historial = historial;
     }
 
-    /** El cliente envía a /app/sala.{sala} y se difunde a /topic/sala.{sala}. */
+    /** IMPRESCINDIBLE · El cliente envía a /app/sala.{sala} y se difunde a /topic/sala.{sala}. */
     @MessageMapping("/sala.{sala}")
     @SendTo("/topic/sala.{sala}")
     public Mensaje enviar(@DestinationVariable String sala, Entrada entrada) {
         if (entrada.texto() == null || entrada.texto().isBlank())
             throw new IllegalArgumentException("Mensaje vacío: no se envía");
         Mensaje m = new Mensaje(sala, entrada.autor(), entrada.texto().strip(), Instant.now());
-        historial.guardar(m);
+        historial.guardar(m);                     // AMPLIACIÓN 1 (historial)
         return m;
     }
 
-    /** Respuesta directa SOLO a quien se suscribe a /app/sala.{sala}.historial */
+    /** AMPLIACIÓN 1 · Respuesta directa SOLO a quien se suscribe a /app/sala.{sala}.historial */
     @SubscribeMapping("/sala.{sala}.historial")
     public List<Mensaje> historial(@DestinationVariable String sala) {
         return historial.ultimos(sala);
     }
 
-    /** El error solo le llega a quien envió (sin usuario autenticado, va a su sesión). */
+    /** AMPLIACIÓN 2 · El error solo le llega a quien envió (sin usuario autenticado, va a su sesión). */
     @MessageExceptionHandler
     @SendToUser("/queue/errores")
     public String error(IllegalArgumentException e) {
@@ -997,8 +955,8 @@ Es un `@Controller` (no `@RestController`) y no tiene rutas HTTP: tiene **destin
 | `@DestinationVariable String sala` | El valor de `{sala}` (como `@PathVariable`) |
 | `Entrada entrada` | El cuerpo del mensaje, convertido de JSON (como `@RequestBody`, sin anotación) |
 | `@SendTo("/topic/sala.{sala}")` | Lo que **devuelve** el método se envía a ese destino: lo reciben **todos** los suscritos a la sala |
-| `@SubscribeMapping("/sala.{sala}.historial")` | Se ejecuta cuando alguien **se suscribe** a `/app/sala.java.historial`; lo que devuelve le llega **solo a él**, una vez |
-| `@MessageExceptionHandler` + `@SendToUser("/queue/errores")` | Si un método lanza `IllegalArgumentException`, el mensaje de error va **solo a quien lo envió** |
+| `@SubscribeMapping("/sala.{sala}.historial")` *(A1)* | Se ejecuta cuando alguien **se suscribe** a `/app/sala.java.historial`; lo que devuelve le llega **solo a él**, una vez |
+| `@MessageExceptionHandler` + `@SendToUser("/queue/errores")` *(A2)* | Si un método lanza `IllegalArgumentException`, el mensaje de error va **solo a quien lo envió** |
 
 ### Paso 5 · La página
 
@@ -1044,7 +1002,7 @@ Es un `@Controller` (no `@RestController`) y no tiene rutas HTTP: tiene **destin
     // 1. Crear el cliente STOMP (todavía no se conecta).
     const cliente = new StompJs.Client({ brokerURL: "ws://" + location.host + "/ws" });
 
-    // 2. Lo que se hace en cuanto se conecta: escuchar los errores que el servidor me envía SOLO a mí.
+    // 2. Lo que se hace en cuanto se conecta. (AMPLIACIÓN 2) Escuchar los errores que el servidor me envía SOLO a mí.
     cliente.onConnect = function () {
       document.getElementById("estado").textContent = "Conectado como " + autor;
       cliente.subscribe("/user/queue/errores", function (mensaje) {
@@ -1063,7 +1021,7 @@ Es un `@Controller` (no `@RestController`) y no tiene rutas HTTP: tiene **destin
       sala = document.getElementById("sala").value;
       document.getElementById("mensajes").innerHTML = "";  // vacío la lista
 
-      // 4a. El historial: el servidor lo envía UNA vez y solo a mí (@SubscribeMapping).
+      // 4a. (AMPLIACIÓN 1) El historial: el servidor lo envía UNA vez y solo a mí (@SubscribeMapping).
       //     Llega una lista en JSON: [{"sala":"java","autor":"Ana","texto":"hola",...}, ...]
       cliente.subscribe("/app/sala." + sala + ".historial", function (mensaje) {
         const lista = JSON.parse(mensaje.body);
@@ -1115,7 +1073,7 @@ Qué hace el JavaScript:
 
 **Comprueba:** dos pestañas en `java` y una en `spring`. Los mensajes solo llegan a su sala. Cierra una pestaña de `java`, ábrela otra vez y entra en `java`: aparece el historial. Envía un mensaje vacío: el error sale **solo** en tu pestaña. En **F12 → Red → WS → Mensajes** verás las tramas STOMP: `CONNECT`, `SUBSCRIBE`, `SEND` y `MESSAGE`.
 
-### Paso 6 · Enviar a una sala desde REST
+### Paso 6 · Enviar a una sala desde REST (ampliación 3)
 
 Para enviar a un destino STOMP **desde cualquier clase** (no solo desde un `@MessageMapping`) está **`SimpMessagingTemplate`**: `convertAndSend(destino, objeto)`.
 
@@ -1134,7 +1092,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
-/** Paso 6 · ver el historial y publicar un anuncio en una sala desde REST. */
+/** AMPLIACIÓN 3 · ver el historial y publicar un anuncio en una sala desde REST. */
 @RestController
 @RequestMapping("/api/salas")
 public class SalaRestController {
@@ -1165,7 +1123,7 @@ public class SalaRestController {
 }
 ```
 
-### Paso 7 · Pruébalo con Bruno
+### Paso 7 · Pruébalo con Bruno (ampliación 3)
 
 Con pestañas en `java` y en `spring`:
 
@@ -1187,13 +1145,11 @@ Con pestañas en `java` y en `spring`:
 
 ## W4 · Avisos en vivo de una API REST
 
-:material-account: **Lo haces tú.** Juntas lo de la UT4 y la UT5 (una API REST con JPA) con lo del W3 (STOMP).
+:material-account: **Lo haces tú**, a partir de un **proyecto base** con la API REST ya hecha.
 
 **Objetivo:** una API REST de pedidos donde **cada alta o cambio de estado se avisa al momento** a un panel abierto en el navegador. Con una condición: el **servicio no sabe nada del WebSocket**.
 
 **Cómo se consigue:** el servicio, al guardar, **publica un evento** de Spring («se ha creado un pedido»). Otra clase, el **notificador**, escucha ese evento y lo envía por STOMP, pero **solo cuando la transacción se ha confirmado** (`AFTER_COMMIT`). Si la operación falla, no se avisa a nadie.
-
-**Proyecto:** artefacto `pedidos` · dependencias *Spring Web*, *WebSocket*, *Spring Data JPA*, *Validation*, *H2 Database* y *PostgreSQL Driver*.
 
 ```mermaid
 flowchart LR
@@ -1204,153 +1160,89 @@ flowchart LR
     N -- "/topic/pedidos" --> P["Panel<br/>index.html"]
 ```
 
-Al terminar tendrás:
+!!! info "Lo imprescindible y las ampliaciones"
+    **Imprescindible:** pasos 1 a 5 (evento, publicarlo, STOMP con notificador y panel). **Ampliación:** usar PostgreSQL en vez de H2.
+
+### Paso 0 · El proyecto base
+
+Descarga **[ut6-w4-pedidos-base.zip](../archivos/ut6/ut6-w4-pedidos-base.zip)**, descomprímelo y ábrelo en IntelliJ. Ya tiene hecho lo de la UT4 y la UT5, y las dependencias de WebSocket y PostgreSQL en el `pom.xml`:
+
+| Clase | Qué es |
+|---|---|
+| `Estado` | `RECIBIDO → PREPARANDO → ENVIADO → ENTREGADO`. Un pedido solo puede **avanzar** |
+| `Pedido` · `PedidoRepository` | La entidad JPA y su repositorio |
+| `PedidoRequest` · `PedidoResponse` | Los DTO de entrada (con validación) y salida |
+| `PedidoNotFoundException` (`404`) · `TransicionInvalidaException` (`409`) | Excepciones propias con `@ResponseStatus` |
+| `PedidoService` | Crear, cambiar de estado y listar. Tiene dos `TODO W4` |
+| `PedidoController` | `GET`/`POST /api/v1/pedidos` y `PATCH /api/v1/pedidos/{id}/estado?valor=ENVIADO` |
+| `bruno/w4-pedidos.json` | La colección de Bruno |
+
+Arráncalo e importa la colección en Bruno: `POST /api/v1/pedidos` con `{"cliente": "Ana", "total": 25.5}` devuelve `201`. La API funciona, pero **no avisa a nadie**: eso es lo que vas a hacer.
+
+??? example "Ver el código del servicio y la entidad del proyecto base"
+    ```java
+    import jakarta.persistence.Entity;
+    import jakarta.persistence.EnumType;
+    import jakarta.persistence.Enumerated;
+    import jakarta.persistence.GeneratedValue;
+    import jakarta.persistence.GenerationType;
+    import jakarta.persistence.Id;
+
+    import java.math.BigDecimal;
+
+    @Entity
+    public class Pedido {
+
+        @Id
+        @GeneratedValue(strategy = GenerationType.IDENTITY)
+        private Long id;
+        private String cliente;
+        private BigDecimal total;
+        @Enumerated(EnumType.STRING)
+        private Estado estado = Estado.RECIBIDO;
+
+        protected Pedido() {
+        }
+
+        public Pedido(String cliente, BigDecimal total) {
+            this.cliente = cliente;
+            this.total = total;
+        }
+
+        public Long getId() { return id; }
+        public String getCliente() { return cliente; }
+        public BigDecimal getTotal() { return total; }
+        public Estado getEstado() { return estado; }
+        public void setEstado(Estado estado) { this.estado = estado; }
+    }
+    ```
+
+    ```java
+    import org.springframework.http.HttpStatus;
+    import org.springframework.web.bind.annotation.ResponseStatus;
+
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public class TransicionInvalidaException extends RuntimeException {
+
+        public TransicionInvalidaException(Estado actual, Estado nuevo) {
+            super("Un pedido " + actual + " no puede pasar a " + nuevo);
+        }
+    }
+    ```
+
+Al terminar tendrás, además:
 
 ```text
-compose.yaml                          Paso 10 · PostgreSQL con Docker
 src/main/java/es/dwes/pedidos/
-├── PedidosApplication.java
-├── Estado.java · Pedido.java · PedidoRepository.java       Paso 1
-├── PedidoRequest.java · PedidoResponse.java                 Paso 2
-├── PedidoNotFoundException.java · TransicionInvalidaException.java   Paso 3
-├── PedidoEvento.java                                        Paso 4
-├── PedidoService.java                                       Paso 5
-├── PedidoController.java                                    Paso 6
-├── StompConfig.java · NotificadorPedidos.java               Paso 7
-src/main/resources/
-├── application.properties            (H2)
-├── application-postgres.properties   (PostgreSQL)  Paso 10
-└── static/index.html                 Paso 8
+├── PedidoEvento.java          Paso 1
+├── PedidoService.java         Paso 2 (cambias dos líneas y el constructor)
+├── StompConfig.java           Paso 3
+└── NotificadorPedidos.java    Paso 3
+src/main/resources/static/
+└── index.html                 Paso 4
 ```
 
-### Paso 1 · La entidad y el repositorio
-
-Un pedido tiene cliente, total y un **estado** que solo puede **avanzar**: `RECIBIDO → PREPARANDO → ENVIADO → ENTREGADO`.
-
-```java
-public enum Estado {
-    RECIBIDO, PREPARANDO, ENVIADO, ENTREGADO
-}
-```
-
-```java
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-
-import java.math.BigDecimal;
-
-@Entity
-public class Pedido {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    private String cliente;
-    private BigDecimal total;
-    @Enumerated(EnumType.STRING)
-    private Estado estado = Estado.RECIBIDO;
-
-    protected Pedido() {
-    }
-
-    public Pedido(String cliente, BigDecimal total) {
-        this.cliente = cliente;
-        this.total = total;
-    }
-
-    public Long getId() { return id; }
-    public String getCliente() { return cliente; }
-    public BigDecimal getTotal() { return total; }
-    public Estado getEstado() { return estado; }
-    public void setEstado(Estado estado) { this.estado = estado; }
-}
-```
-
-```java
-import org.springframework.data.jpa.repository.JpaRepository;
-
-public interface PedidoRepository extends JpaRepository<Pedido, Long> {
-}
-```
-
-Nada nuevo respecto a la UT5: `@Enumerated(EnumType.STRING)` guarda el nombre del estado (`"ENVIADO"`), no su número; el constructor vacío `protected` es para JPA.
-
-`application.properties` (H2 por defecto):
-
-```properties
-spring.application.name=pedidos
-server.port=8080
-
-# ---- Base de datos por defecto: H2 en memoria (se borra al parar la aplicación) ----
-spring.datasource.url=jdbc:h2:mem:pedidos
-# Consola web de H2: http://localhost:8080/h2-console  (JDBC URL: jdbc:h2:mem:pedidos, usuario sa, sin contraseña)
-spring.h2.console.enabled=true
-spring.jpa.open-in-view=false
-spring.jpa.show-sql=true
-
-# Que los errores (404, 409...) traigan el mensaje de la excepción
-server.error.include-message=always
-```
-
-### Paso 2 · Los DTO
-
-```java
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
-
-import java.math.BigDecimal;
-
-public record PedidoRequest(@NotBlank String cliente, @NotNull @Positive BigDecimal total) {
-}
-```
-
-```java
-import java.math.BigDecimal;
-
-public record PedidoResponse(Long id, String cliente, BigDecimal total, Estado estado) {
-
-    static PedidoResponse of(Pedido p) {
-        return new PedidoResponse(p.getId(), p.getCliente(), p.getTotal(), p.getEstado());
-    }
-}
-```
-
-### Paso 3 · Las excepciones
-
-El servicio no devuelve códigos HTTP: lanza excepciones **suyas**. El código HTTP lo pone la anotación `@ResponseStatus` de cada una.
-
-```java
-import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.ResponseStatus;
-
-@ResponseStatus(HttpStatus.NOT_FOUND)
-public class PedidoNotFoundException extends RuntimeException {
-
-    public PedidoNotFoundException(Long id) {
-        super("No existe el pedido " + id);
-    }
-}
-```
-
-```java
-import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.ResponseStatus;
-
-@ResponseStatus(HttpStatus.CONFLICT)
-public class TransicionInvalidaException extends RuntimeException {
-
-    public TransicionInvalidaException(Estado actual, Estado nuevo) {
-        super("Un pedido " + actual + " no puede pasar a " + nuevo);
-    }
-}
-```
-
-### Paso 4 · El evento
+### Paso 1 · El evento
 
 Un **evento** es un objeto que describe algo que **ha pasado**. Este se enviará tal cual al panel, en JSON.
 
@@ -1370,7 +1262,11 @@ public record PedidoEvento(String tipo, Long id, String cliente, BigDecimal tota
 }
 ```
 
-### Paso 5 · El servicio publica, no notifica
+Los dos métodos `static` son «fábricas»: `PedidoEvento.creado(p)` crea el evento de un pedido nuevo y `PedidoEvento.cambiado(p)`, el de un cambio de estado.
+
+### Paso 2 · El servicio publica, no notifica
+
+Añade al servicio un `ApplicationEventPublisher` (por el constructor, como el repositorio) y sustituye los dos `TODO W4` por la publicación del evento. Queda así:
 
 ```java
 import org.springframework.context.ApplicationEventPublisher;
@@ -1416,59 +1312,13 @@ public class PedidoService {
 ```
 
 - **`ApplicationEventPublisher`** lo inyecta Spring. `eventos.publishEvent(objeto)` anuncia «ha pasado esto» a quien esté escuchando. El servicio **no sabe quién escucha**: puede ser el notificador STOMP, un envío de correo o nadie.
-- En `cambiarEstado`, si el estado nuevo no va **después** del actual (`ordinal()` es la posición en el `enum`), se lanza `TransicionInvalidaException` → `409`.
-- Fíjate en los `import`: ni `WebSocket`, ni `Simp...`, ni `HttpStatus`, ni `ResponseEntity`. Ese es el criterio «**reutilizable**» del RA7.
+- Fíjate en los `import`: ni `WebSocket`, ni `Simp...`, ni `HttpStatus`. Ese es el criterio «**reutilizable**» del RA7.
 
-### Paso 6 · El controlador REST
+**Comprueba:** la aplicación arranca y la API funciona igual (todavía nadie escucha el evento).
 
-```java
-import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+### Paso 3 · STOMP y el notificador
 
-import java.util.List;
-
-@RestController
-@RequestMapping("/api/v1/pedidos")
-public class PedidoController {
-
-    private final PedidoService service;
-
-    public PedidoController(PedidoService service) {
-        this.service = service;
-    }
-
-    @GetMapping
-    public List<PedidoResponse> todos() {
-        return service.todos();
-    }
-
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public PedidoResponse crear(@Valid @RequestBody PedidoRequest req) {
-        return service.crear(req);
-    }
-
-    @PatchMapping("/{id}/estado")
-    public PedidoResponse estado(@PathVariable Long id, @RequestParam Estado valor) {
-        return service.cambiarEstado(id, valor);
-    }
-}
-```
-
-**Comprueba con Bruno:** `POST {{baseUrl}}/api/v1/pedidos` con `{"cliente": "Ana", "total": 25.5}` devuelve `201`, y `GET {{baseUrl}}/api/v1/pedidos` lo lista. Todavía no avisa a nadie.
-
-### Paso 7 · STOMP y el notificador
-
-`StompConfig` como en el W3, pero con el *broker* solo en `/topic` (aquí nadie recibe errores privados):
+`StompConfig` como en el W3, con el *broker* solo en `/topic`:
 
 ```java
 import org.springframework.context.annotation.Configuration;
@@ -1520,10 +1370,10 @@ public class NotificadorPedidos {
 ```
 
 - **`@TransactionalEventListener`** escucha los `PedidoEvento` que publica el servicio.
-- **`phase = AFTER_COMMIT`**: el método se ejecuta **solo si la transacción se confirma**. Si el servicio lanza una excepción después de publicar, hay *rollback* y el aviso **no sale**. Con un `@EventListener` normal saldría en el momento de publicar y el panel mostraría un cambio que no se ha guardado.
-- **`SimpMessagingTemplate.convertAndSend`** envía el evento, en JSON, a `/topic/pedidos` (todos los pedidos) y a `/topic/pedidos.{id}` (un pedido concreto, por si alguien quiere seguir solo uno).
+- **`phase = AFTER_COMMIT`**: el método se ejecuta **solo si la transacción se confirma**. Si después de publicar algo falla, hay *rollback* y el aviso **no sale**. Con un `@EventListener` normal saldría en el momento de publicar, y el panel mostraría un cambio que no se ha guardado.
+- **`SimpMessagingTemplate.convertAndSend`** (lo viste en el W3) envía el evento, en JSON, a `/topic/pedidos`. También a `/topic/pedidos.{id}`, por si alguien quiere seguir un solo pedido.
 
-### Paso 8 · El panel
+### Paso 4 · El panel
 
 `src/main/resources/static/index.html`:
 
@@ -1598,11 +1448,9 @@ Qué hace el JavaScript:
 2. **Después se suscribe a `/topic/pedidos`**. Cada aviso trae el pedido entero, así que se pinta igual que los de REST.
 3. **`pintar(p)`** busca la fila con `id="pedido-1"`: si existe la **reescribe** (cambio de estado); si no, la **crea** (pedido nuevo). Cada celda se rellena con `textContent`.
 
-**Comprueba:** con el panel abierto, crea un pedido con Bruno: aparece en la tabla sin recargar.
+### Paso 5 · Pruébalo con Bruno
 
-### Paso 9 · Pruébalo con Bruno
-
-Abre el panel en **dos pestañas** y lanza estas peticiones en orden, mirando el panel después de cada una:
+Abre el panel en **dos pestañas** y lanza la colección en orden, mirando el panel después de cada petición:
 
 | # | Petición | Respuesta | En el panel |
 |:-:|---|:-:|---|
@@ -1616,30 +1464,28 @@ Abre el panel en **dos pestañas** y lanza estas peticiones en orden, mirando el
 
 Las peticiones 3, 6 y 7 fallan antes de publicar o dentro de la transacción: nunca hay *commit* y `AFTER_COMMIT` no avisa.
 
-### Paso 10 · Con PostgreSQL
+### Ampliación · Con PostgreSQL
 
-Añade `application-postgres.properties` y `compose.yaml` como en [Bases de datos: H2 y PostgreSQL](#bases-de-datos-h2-y-postgresql), con la base de datos `pedidos`. Arranca PostgreSQL y la aplicación con el perfil `postgres`, y repite las peticiones 1, 2 y 4.
+El proyecto base ya trae `application-postgres.properties` y `compose.yaml` (están explicados en [Bases de datos: H2 y PostgreSQL](#bases-de-datos-h2-y-postgresql)). Arranca PostgreSQL con `docker compose up -d` y la aplicación con el perfil `postgres`, y repite las peticiones 1, 2 y 4.
 
-**Comprueba:** para la aplicación y vuelve a arrancarla con el perfil `postgres`: los pedidos **siguen ahí** (con H2 se habrían borrado). El panel los muestra al abrirse, gracias al `fetch` del paso 8.
+**Comprueba:** para la aplicación y vuelve a arrancarla con el perfil `postgres`: los pedidos **siguen ahí** (con H2 se habrían borrado). El panel los muestra al abrirse, gracias al `fetch` del paso 4. El código Java **no** ha cambiado.
 
 !!! success "Comprobaciones del W4"
     - [ ] Las dos pestañas del panel se actualizan a la vez.
     - [ ] Una petición que falla (`400`, `404` o `409`) no produce aviso.
     - [ ] El servicio no importa nada de WebSocket ni de HTTP.
-    - [ ] Funciona igual con H2 y con PostgreSQL, sin tocar el código Java.
-    - [ ] Con PostgreSQL, los pedidos sobreviven a un reinicio.
+    - [ ] Sabes explicar qué pasaría con `@EventListener` en vez de `AFTER_COMMIT`.
+    - [ ] *(Ampliación)* Con PostgreSQL, los pedidos sobreviven a un reinicio.
 
 ---
 
 ## W5 · Marcador en directo
 
-:material-account: **Lo haces tú, con menos ayuda.** Es el W4 aplicado a otro caso, más una tarea que se ejecuta sola cada pocos segundos. Aquí tienes el enunciado, los pasos y las piezas nuevas; el resto lo escribes tú siguiendo el W4.
-
-**Proyecto:** artefacto `marcador` · dependencias *Spring Web*, *WebSocket*, *Spring Data JPA*, *Validation*, *H2 Database* y *PostgreSQL Driver*.
+:material-account: **Lo haces tú, con menos ayuda.** Es el W4 aplicado a otro caso, más **una sola idea nueva**: una tarea que Spring ejecuta sola cada pocos segundos (`@Scheduled`). Partes de un proyecto base con la API REST hecha.
 
 ### El encargo
 
-Un club deportivo tiene una pantalla en la cafetería con los partidos que se están jugando. Un empleado apunta los goles (para nosotros, con **Bruno**) y la pantalla se actualiza **sola**. Además, cualquiera puede abrir en el móvil la página de **un** partido y seguir solo ese.
+Un club deportivo tiene una pantalla en la cafetería con los partidos que se están jugando. Un empleado apunta los goles (para nosotros, con **Bruno**) y la pantalla se actualiza **sola**.
 
 El tiempo está **simulado**: cada **5 segundos reales** pasa **1 minuto** de partido. Al llegar al **minuto 90**, el partido termina solo.
 
@@ -1649,24 +1495,25 @@ flowchart LR
     R["Reloj<br/>@Scheduled cada 5 s"] -- "avanzarMinuto()" --> S
     S -. "PartidoEvento" .-> N["NotificadorPartidos<br/>AFTER_COMMIT"]
     N -- "/topic/partidos" --> P1["Pantalla<br/>index.html"]
-    N -- "/topic/partidos.{id}" --> P2["Un partido<br/>partido.html?id=1"]
+    N -- "/topic/partidos.{id}" --> P2["Un partido<br/>partido.html?id=1 (ampliación)"]
 ```
 
-### El modelo
+!!! info "Lo imprescindible y las ampliaciones"
+    **Imprescindible:** pasos 1 a 5 (eventos, minuto, reloj, STOMP y la pantalla). **Ampliaciones:** la página de un solo partido (A1) y PostgreSQL (A2).
 
-**`Partido`** (entidad JPA):
+### Paso 0 · El proyecto base
 
-| Campo | Tipo | Notas |
-|---|---|---|
-| `id` | `Long` | Generado |
-| `local`, `visitante` | `String` | Obligatorios. `local` es palabra reservada en algunas bases de datos: ponle `@Column(name = "equipo_local")` |
-| `golesLocal`, `golesVisitante` | `int` | Empiezan en 0 |
-| `minuto` | `int` | Empieza en 0 |
-| `estado` | `EstadoPartido` | `EN_JUEGO` al crearlo; `FINALIZADO` al terminar |
+Descarga **[ut6-w5-marcador-base.zip](../archivos/ut6/ut6-w5-marcador-base.zip)**. Ya tiene:
 
-Además, `enum Equipo { LOCAL, VISITANTE }` y `enum EstadoPartido { EN_JUEGO, FINALIZADO }`.
-
-### La API REST
+| Clase | Qué es |
+|---|---|
+| `Partido` | Entidad con `local`, `visitante`, goles, `minuto` y `estado`. Métodos `marcar(Equipo)`, `avanzarMinuto()`, `finalizar()` y `finalizado()` |
+| `Equipo` · `EstadoPartido` | `LOCAL`/`VISITANTE` y `EN_JUEGO`/`FINALIZADO` |
+| `PartidoRepository` | Con `findByEstado(EstadoPartido estado)` |
+| `PartidoRequest` · `PartidoResponse` | Los DTO. `PartidoResponse.of(partido)` convierte la entidad |
+| `PartidoNotFoundException` (`404`) · `PartidoFinalizadoException` (`409`) | Excepciones propias |
+| `PartidoService` | Crear, listar, ver uno, marcar gol y finalizar. Tiene varios `TODO W5` |
+| `PartidoController` | La API REST de la tabla de abajo |
 
 | Método y ruta | Cuerpo / parámetros | Respuesta | Errores |
 |---|---|---|---|
@@ -1676,80 +1523,105 @@ Además, `enum Equipo { LOCAL, VISITANTE }` y `enum EstadoPartido { EN_JUEGO, FI
 | `POST /api/v1/partidos/{id}/goles?equipo=LOCAL` | `equipo`: `LOCAL` o `VISITANTE` | `200` | `404`; `409` si está finalizado |
 | `POST /api/v1/partidos/{id}/finalizar` | — | `200` | `404`; `409` si ya estaba finalizado |
 
-Ejemplo de partido en JSON:
+### Paso 1 · El evento y su publicación
 
-```json
-{ "id": 1, "local": "Real Madrid", "visitante": "Atlético",
-  "golesLocal": 2, "golesVisitante": 1, "minuto": 37, "estado": "EN_JUEGO" }
+Como en el W4. El evento lleva el tipo y el partido **completo**:
+
+```java
+public record PartidoEvento(String tipo, PartidoResponse partido) {
+}
 ```
 
-### Los avisos
-
-Endpoint `/ws`, *broker* en `/topic`. Cada vez que algo cambia se envía un `PartidoEvento` con el tipo y el partido **completo**:
-
 ```json
-{ "tipo": "GOL", "partido": { "id": 1, "local": "Real Madrid", "golesLocal": 2, "...": "..." } }
+{ "tipo": "GOL", "partido": { "id": 1, "local": "Real Madrid", "visitante": "Atlético",
+                              "golesLocal": 2, "golesVisitante": 1, "minuto": 37, "estado": "EN_JUEGO" } }
 ```
 
-| Tipo | Cuándo | Destinos |
-|---|---|---|
-| `CREADO` | Se crea un partido | `/topic/partidos` y `/topic/partidos.{id}` |
-| `GOL` | Se marca un gol | los dos |
-| `MINUTO` | El reloj avanza un minuto | los dos |
-| `FINAL` | Se finaliza a mano o al llegar al 90 | los dos |
+Añade `ApplicationEventPublisher` al servicio y, en cada `TODO W5`, publica el evento con su tipo: `CREADO`, `GOL` o `FINAL`. Por ejemplo:
 
-### Los pasos
+```java
+eventos.publishEvent(new PartidoEvento("GOL", PartidoResponse.of(p)));
+```
 
-1. **Modelo y repositorio.** Los dos `enum`, la entidad `Partido` con métodos `marcar(Equipo)`, `avanzarMinuto()`, `finalizar()` y `finalizado()`, y `PartidoRepository` con `List<Partido> findByEstado(EstadoPartido estado)`.
-2. **DTO, evento y excepciones.** `PartidoRequest` (con `@NotBlank`), `PartidoResponse` (con un `of(Partido)` como en el W4), `record PartidoEvento(String tipo, PartidoResponse partido)`, y `PartidoNotFoundException` (`404`) y `PartidoFinalizadoException` (`409`).
-3. **El servicio.** Como el del W4: `@Transactional`, lanza sus excepciones y publica un `PartidoEvento` en cada cambio. Métodos `crear`, `todos`, `porId`, `gol`, `finalizar` y `avanzarMinuto`. Este último recorre los partidos en juego:
+### Paso 2 · Avanzar el minuto
 
-    ```java
-    @Transactional
-    public void avanzarMinuto() {
-        for (Partido p : repo.findByEstado(EstadoPartido.EN_JUEGO)) {
-            p.avanzarMinuto();
-            if (p.getMinuto() >= 90) {
-                p.finalizar();
-                eventos.publishEvent(new PartidoEvento("FINAL", PartidoResponse.of(p)));
-            } else {
-                eventos.publishEvent(new PartidoEvento("MINUTO", PartidoResponse.of(p)));
-            }
+Añade al servicio este método, que recorre los partidos en juego:
+
+```java
+@Transactional
+public void avanzarMinuto() {
+    for (Partido p : repo.findByEstado(EstadoPartido.EN_JUEGO)) {
+        p.avanzarMinuto();
+        if (p.getMinuto() >= DURACION) {
+            p.finalizar();
+            eventos.publishEvent(new PartidoEvento("FINAL", PartidoResponse.of(p)));
+        } else {
+            eventos.publishEvent(new PartidoEvento("MINUTO", PartidoResponse.of(p)));
         }
     }
-    ```
+}
+```
 
-4. **El reloj (lo nuevo).** Una clase que **llama al servicio** cada 5 segundos. `@Scheduled(fixedRate = 5000)` hace que Spring ejecute el método cada 5000 ms, **sin que nadie lo llame**. Para que funcione, añade **`@EnableScheduling`** a la clase `MarcadorApplication`.
+No hace falta `repo.save(p)`: dentro de una transacción, JPA guarda solo los cambios de las entidades al terminar (lo viste en la UT5).
 
-    ```java
-    import org.springframework.scheduling.annotation.Scheduled;
-    import org.springframework.stereotype.Component;
+### Paso 3 · El reloj (lo nuevo)
 
-    /** Cada 5 segundos pasa un minuto de partido. Llama al servicio: no toca las entidades. */
-    @Component
-    public class Reloj {
+Una clase que **llama al servicio** cada 5 segundos. `@Scheduled(fixedRate = 5000)` hace que Spring ejecute el método cada 5000 ms, **sin que nadie lo llame**. Para que funcione, añade **`@EnableScheduling`** a la clase `MarcadorApplication` (hay un `TODO W5`).
 
-        private final PartidoService service;
+```java
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
 
-        public Reloj(PartidoService service) {
-            this.service = service;
-        }
+/** Cada 5 segundos pasa un minuto de partido. Llama al servicio: no toca las entidades. */
+@Component
+public class Reloj {
 
-        @Scheduled(fixedRate = 5000)      // cada 5000 ms; hace falta @EnableScheduling en la aplicación
-        public void tic() {
-            service.avanzarMinuto();
-        }
+    private final PartidoService service;
+
+    public Reloj(PartidoService service) {
+        this.service = service;
     }
-    ```
 
-5. **El controlador REST**, con las rutas de la tabla.
-6. **STOMP y el notificador**, como en el W4, enviando a `/topic/partidos` y a `/topic/partidos.` + id.
-7. **Las dos páginas** (abajo, completas).
-8. **PostgreSQL**: `application-postgres.properties` (base de datos `marcador`, `ddl-auto=update`) y `compose.yaml`.
+    @Scheduled(fixedRate = 5000)      // cada 5000 ms; hace falta @EnableScheduling en la aplicación
+    public void tic() {
+        service.avanzarMinuto();
+    }
+}
+```
 
-### Las páginas
+El reloj **no** toca entidades ni envía nada: solo llama al servicio. Así, las reglas (el minuto 90, publicar el evento) están en un único sitio.
 
-**`static/index.html`: la pantalla de la cafetería.** Igual que el panel del W4: carga los partidos por REST, se suscribe a `/topic/partidos` y pinta una fila por partido. Lo nuevo: cuando llega un `GOL`, la fila se pone verde dos segundos (`setTimeout` ejecuta una función pasado un tiempo).
+### Paso 4 · STOMP y el notificador
+
+`StompConfig` igual que en el W4. El notificador, como el del W4, enviando a los dos destinos:
+
+```java
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+/** Avisa de cada evento, después del commit, a la pantalla general y al canal del partido. */
+@Component
+public class NotificadorPartidos {
+
+    private final SimpMessagingTemplate stomp;
+
+    public NotificadorPartidos(SimpMessagingTemplate stomp) {
+        this.stomp = stomp;
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void avisar(PartidoEvento e) {
+        stomp.convertAndSend("/topic/partidos", e);
+        stomp.convertAndSend("/topic/partidos." + e.partido().id(), e);
+    }
+}
+```
+
+### Paso 5 · La pantalla
+
+`static/index.html`. Igual que el panel del W4: carga los partidos por REST, se suscribe a `/topic/partidos` y pinta una fila por partido. Lo nuevo: cuando llega un `GOL`, la fila se pone verde dos segundos (`setTimeout` ejecuta una función pasado un tiempo).
 
 ```html
 <!doctype html>
@@ -1821,7 +1693,11 @@ Endpoint `/ws`, *broker* en `/topic`. Cada vez que algo cambia se envía un `Par
 </html>
 ```
 
-**`static/partido.html?id=1`: un solo partido.** Lee el `id` de la URL, carga ese partido por REST (si no existe, `respuesta.ok` es `false`) y se suscribe **solo** a `/topic/partidos.1`. Muestra el resultado en grande y una lista con los goles y el final.
+**Pruébalo con Bruno**, con la pantalla abierta en dos pestañas: crea dos partidos; gol del local y del visitante en el 1; finaliza el 1; gol en el 1 (`409`); consulta el 99 (`404`); crea un partido sin equipos (`400`). Deja el otro partido en juego y mira cómo avanza el minuto.
+
+### Ampliación 1 · La página de un solo partido
+
+`static/partido.html?id=1`: lee el `id` de la URL, carga ese partido por REST (si no existe, `respuesta.ok` es `false`) y se suscribe **solo** a `/topic/partidos.1`. Muestra el resultado en grande y una lista con los goles y el final.
 
 ```html
 <!doctype html>
@@ -1895,24 +1771,27 @@ Endpoint `/ws`, *broker* en `/topic`. Cada vez que algo cambia se envía un `Par
 </html>
 ```
 
-### Pruébalo con Bruno
+### Ampliación 2 · Con PostgreSQL
 
-Con la pantalla abierta en dos pestañas y `partido.html?id=1` en otra: crea dos partidos; gol del local y del visitante en el 1; consulta el 1; finaliza el 1; gol en el 1 (`409`); consulta el 99 (`404`); crea un partido sin equipos (`400`). Deja otro partido en juego y mira cómo avanza el minuto.
+El proyecto base ya trae `application-postgres.properties` (base de datos `marcador`, `ddl-auto=update`) y `compose.yaml`. Arranca con el perfil `postgres`, crea partidos, para la aplicación y vuelve a arrancarla: los partidos siguen ahí y el reloj continúa con los que estaban en juego.
 
 ### Criterios de aceptación
 
 - [ ] Dos pantallas abiertas ven el mismo marcador al mismo tiempo.
-- [ ] `partido.html?id=1` solo recibe los avisos del partido 1.
 - [ ] El minuto avanza solo y el partido termina en el 90.
 - [ ] Marcar en un partido finalizado da `409` y no avisa.
 - [ ] `PartidoService` no importa nada de WebSocket ni de HTTP.
-- [ ] Funciona con H2 y con PostgreSQL; con PostgreSQL, los partidos siguen ahí al reiniciar.
+- [ ] *(Ampliación 1)* `partido.html?id=1` solo recibe los avisos del partido 1.
+- [ ] *(Ampliación 2)* Con PostgreSQL, los partidos siguen ahí al reiniciar.
 
 ---
 
 ## W6 · Votación en directo
 
-:material-account: **Lo haces tú, con menos ayuda.** Juntas lo del W3 (STOMP en los dos sentidos, errores solo a quien envía) con lo del W4 (REST que avisa por STOMP). Sin base de datos: en memoria.
+!!! tip "Laboratorio opcional"
+    Para quien haya terminado el W5 y quiera más. Junta casi todo lo de STOMP de la unidad y añade dos ideas avanzadas: saber **qué conexión** envía cada mensaje (`simpSessionId`) y proteger un contador compartido.
+
+:material-star-outline: **Opcional.** Juntas lo del W3 (STOMP en los dos sentidos, errores solo a quien envía) con lo del W4 (REST que avisa por STOMP). Sin base de datos: en memoria.
 
 **Proyecto:** artefacto `votacion` · dependencias *Spring Web*, *WebSocket* y *Validation*.
 

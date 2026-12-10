@@ -337,12 +337,14 @@ public class ErroresGraphQl extends DataFetcherExceptionResolverAdapter {
 
     @Override
     protected GraphQLError resolveToSingleError(Throwable ex, DataFetchingEnvironment env) {
-        ErrorType tipo = switch (ex) {
-            case LibroNotFoundException e -> ErrorType.NOT_FOUND;
-            case IllegalArgumentException e -> ErrorType.BAD_REQUEST;
-            default -> null;                       // null: lo trata Spring (INTERNAL_ERROR)
-        };
-        if (tipo == null) return null;
+        ErrorType tipo;
+        if (ex instanceof LibroNotFoundException) {
+            tipo = ErrorType.NOT_FOUND;
+        } else if (ex instanceof IllegalArgumentException) {
+            tipo = ErrorType.BAD_REQUEST;
+        } else {
+            return null;                           // null: lo trata Spring (INTERNAL_ERROR)
+        }
         return GraphqlErrorBuilder.newError(env).errorType(tipo).message(ex.getMessage()).build();
     }
 }
